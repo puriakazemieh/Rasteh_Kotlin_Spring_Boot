@@ -16,23 +16,28 @@ class ChatController(
     private fun UserPrincipal.isAdmin(): Boolean =
         authorities.any { it.authority == "ROLE_ADMIN" || it.authority == "ROLE_SUPERADMIN" }
 
-    /** ساختن/گرفتنِ گفت‌وگو با فروشگاه (خریدار). */
+    /** ساختن/گرفتن گفت‌وگو با فروشگاه (خریدار). */
     @PostMapping("/conversations")
     fun start(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody req: StartConversationRequest,
     ) = chatService.startOrGet(principal.id, req.shopId)
 
-    /** گفت‌وگوهایِ من (خریدار + فروشنده). */
+    /** گفت‌وگوهای من (خریدار + فروشنده) — صفحه‌بندی‌شده. */
     @GetMapping("/conversations")
-    fun mine(@AuthenticationPrincipal principal: UserPrincipal) =
-        chatService.listMine(principal.id)
+    fun mine(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ) = chatService.listMine(principal.id, page, size)
 
     @GetMapping("/conversations/{id}/messages")
     fun messages(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable id: Long,
-    ) = chatService.listMessages(principal.id, principal.isAdmin(), id)
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "50") size: Int,
+    ) = chatService.listMessages(principal.id, principal.isAdmin(), id, page, size)
 
     @PostMapping("/conversations/{id}/messages")
     fun send(

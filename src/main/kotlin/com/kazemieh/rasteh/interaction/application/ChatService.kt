@@ -14,9 +14,13 @@ import com.kazemieh.rasteh.marketplace.persistence.ShopRepository
 import com.kazemieh.rasteh.shared.error.ChatAccessDeniedException
 import com.kazemieh.rasteh.shared.error.ConversationNotFoundException
 import com.kazemieh.rasteh.shared.error.ShopNotFoundException
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.util.concurrent.ConcurrentHashMap
 
 @Service
 class ChatService(
@@ -24,7 +28,15 @@ class ChatService(
     private val messageRepository: MessageRepository,
     private val shopRepository: ShopRepository,
     private val userRepository: UserRepository,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
+    companion object {
+        const val MAX_PAGE_SIZE = 50
+        const val MAX_MESSAGE_LENGTH = 2000
+        const val MAX_MESSAGES_PER_MINUTE = 20
+    }
+
+    private val sendTimestamps = ConcurrentHashMap<Long, ArrayDeque<Instant>>()
 
     /** خریدار گفت‌وگو با فروشگاه را می‌سازد یا برمی‌گرداند. */
     @Transactional
@@ -33,40 +45,75 @@ class ChatService(
         if (existing != null) return ConversationMapper.toResponse(existing)
 
         val shop = shopRepository.findById(shopId).orElseThrow { ShopNotFoundException(shopId) }
+        require(shop.owner?.id != userId) { "Shop owners cannot start a customer conversation with their own shop" }
         val customer = userRepository.findById(userId).orElseThrow { UserNotFoundException() }
         val conversation = conversationRepository.save(
-            ConversationEntity(customer = customer, shop = shop, lastMessageAt = OffsetDateTime.now())
+            ConversationEntity(customer = customer, shop = shop, lastMessageAt = OffsetDateTime.now(clock)),
         )
         return ConversationMapper.toResponse(conversation)
     }
 
-    /** گفت‌وگوهایِ من — هم به‌عنوانِ خریدار و هم به‌عنوانِ فروشندهٔ فروشگاه. */
+    /** گفت‌وگوهای من — صفحه‌بندی‌شده با سقف امن. */
     @Transactional(readOnly = true)
-    fun listMine(userId: Long): List<ConversationResponse> {
+    fun listMine(userId: Long, page: Int = 0, size: Int = 20): List<ConversationResponse> {
+        val safePage = page.coerceAtLeast(0)
+        val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
         val asCustomer = conversationRepository.findAllByCustomerIdOrderByLastMessageAtDesc(userId)
         val asVendor = conversationRepository.findAllByShopOwnerIdOrderByLastMessageAtDesc(userId)
-        return (asCustomer + asVendor)
+        val combined = (asCustomer + asVendor)
             .distinctBy { it.id }
             .sortedByDescending { it.lastMessageAt }
-            .map(ConversationMapper::toResponse)
+        val from = (safePage * safeSize).coerceAtMost(combined.size)
+        val to = (from + safeSize).coerceAtMost(combined.size)
+        return combined.subList(from, to).map(ConversationMapper::toResponse)
     }
 
     @Transactional(readOnly = true)
-    fun listMessages(userId: Long, isAdmin: Boolean, conversationId: Long): List<MessageResponse> {
+    fun listMessages(
+        userId: Long,
+        isAdmin: Boolean,
+        conversationId: Long,
+        page: Int = 0,
+        size: Int = MAX_PAGE_SIZE,
+    ): List<MessageResponse> {
         requireParticipant(conversationId, userId, isAdmin)
-        return messageRepository.findAllByConversationIdOrderByIdAsc(conversationId).map(MessageMapper::toResponse)
+        val safePage = page.coerceAtLeast(0)
+        val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
+        return messageRepository.findAllByConversationIdOrderByIdAsc(
+            conversationId,
+            PageRequest.of(safePage, safeSize),
+        ).content.map(MessageMapper::toResponse)
     }
 
     @Transactional
     fun sendMessage(userId: Long, isAdmin: Boolean, conversationId: Long, body: String): MessageResponse {
         val conversation = requireParticipant(conversationId, userId, isAdmin)
         val trimmed = body.trim()
+        require(trimmed.isNotEmpty()) { "Message body must not be blank" }
+        require(trimmed.length <= MAX_MESSAGE_LENGTH) { "Message exceeds maximum length of $MAX_MESSAGE_LENGTH characters" }
+        enforceRateLimit(userId)
+
         val message = messageRepository.save(
-            MessageEntity(conversation = conversation, senderUserId = userId, body = trimmed)
+            MessageEntity(conversation = conversation, senderUserId = userId, body = trimmed),
         )
-        conversation.lastMessageAt = OffsetDateTime.now()
+        conversation.lastMessageAt = OffsetDateTime.now(clock)
         conversation.lastMessagePreview = trimmed.take(200)
         return MessageMapper.toResponse(message)
+    }
+
+    private fun enforceRateLimit(userId: Long) {
+        val now = Instant.now(clock)
+        val cutoff = now.minusSeconds(60)
+        val queue = sendTimestamps.computeIfAbsent(userId) { ArrayDeque() }
+        synchronized(queue) {
+            while (queue.isNotEmpty() && queue.first().isBefore(cutoff)) {
+                queue.removeFirst()
+            }
+            if (queue.size >= MAX_MESSAGES_PER_MINUTE) {
+                throw IllegalStateException("Chat rate limit exceeded; please slow down")
+            }
+            queue.addLast(now)
+        }
     }
 
     private fun requireParticipant(conversationId: Long, userId: Long, isAdmin: Boolean): ConversationEntity {
