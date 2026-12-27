@@ -31,7 +31,10 @@ class ShopLocationEntity(
     @Column(name = "external_shop_id", nullable = false, unique = true) var externalShopId: Long = 0,
     @Column(name = "external_location_id") var externalLocationId: Long? = null,
     @Column(nullable = false) var name: String = "",
+    @Column(name = "normalized_name") var normalizedName: String? = null,
     @Column(columnDefinition = "text") var address: String? = null,
+    var lat: Double? = null,
+    var lng: Double? = null,
     @CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false) var createdAt: OffsetDateTime? = null,
 )
 
@@ -42,6 +45,7 @@ class CanonicalProductEntity(
     @Column(name = "external_catalog_product_id", unique = true) var externalCatalogProductId: Long? = null,
     @Column(name = "external_shop_product_id", unique = true) var externalShopProductId: Long? = null,
     @Column(nullable = false) var title: String = "",
+    @Column(name = "normalized_title") var normalizedTitle: String? = null,
     var slug: String? = null,
     @Column(columnDefinition = "text") var description: String? = null,
     @CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false) var createdAt: OffsetDateTime? = null,
