@@ -121,6 +121,7 @@ class SecurityConfig(
                     "/api/v1/shops/*/storefront",
                     "/api/v1/shops/*/trust-card",
                     "/api/v1/shops/*/delivery-quote",
+                    "/api/v1/flash-deals/today",
                     "/api/v1/local-services/specialists",
                     "/api/v1/shops/*/directory",
                     "/api/v1/feed/local",
