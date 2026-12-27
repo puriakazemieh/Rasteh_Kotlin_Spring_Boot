@@ -20,6 +20,7 @@ import com.kazemieh.rasteh.catalog.persistence.ProductVariantRepository
 import com.kazemieh.rasteh.marketplace.domain.ShopType
 import com.kazemieh.rasteh.marketplace.persistence.ShopProductRepository
 import com.kazemieh.rasteh.marketplace.persistence.ShopRepository
+import com.kazemieh.rasteh.search.domain.PersianTextNormalizer
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -68,6 +69,7 @@ class CanonicalMarketplaceBackfillService(
                         id = canonicalId,
                         externalCatalogProductId = product.id,
                         title = product.title,
+                        normalizedTitle = PersianTextNormalizer.normalize(product.title),
                         slug = product.slug,
                         description = product.description,
                     ),
@@ -110,7 +112,9 @@ class CanonicalMarketplaceBackfillService(
                         merchantOrganizationId = organizationId,
                         externalShopId = shop.id,
                         externalLocationId = shop.location?.id,
+                        cityId = shop.location?.city?.id,
                         name = shop.name,
+                        normalizedName = PersianTextNormalizer.normalize(shop.name),
                         address = shop.address,
                     ),
                 )
@@ -131,6 +135,7 @@ class CanonicalMarketplaceBackfillService(
                             id = canonicalProductId,
                             externalShopProductId = legacyProduct.id,
                             title = legacyProduct.name,
+                            normalizedTitle = PersianTextNormalizer.normalize(legacyProduct.name),
                             description = legacyProduct.description,
                         ),
                     )

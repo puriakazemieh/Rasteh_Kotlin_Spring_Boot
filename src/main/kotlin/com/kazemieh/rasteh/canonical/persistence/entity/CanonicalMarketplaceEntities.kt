@@ -32,6 +32,8 @@ class ShopLocationEntity(
     @Column(name = "external_location_id") var externalLocationId: Long? = null,
     @Column(nullable = false) var name: String = "",
     @Column(name = "normalized_name") var normalizedName: String? = null,
+    @Column(name = "city_id") var cityId: Long? = null,
+    @Column(name = "cluster_id") var clusterId: UUID? = null,
     @Column(columnDefinition = "text") var address: String? = null,
     var lat: Double? = null,
     var lng: Double? = null,

@@ -1,8 +1,5 @@
 package com.kazemieh.rasteh.search.application
 
-import com.kazemieh.rasteh.canonical.persistence.CanonicalProductRepository
-import com.kazemieh.rasteh.canonical.persistence.CanonicalShopLocationRepository
-import com.kazemieh.rasteh.canonical.persistence.ShopOfferRepository
 import com.kazemieh.rasteh.search.domain.PersianTextNormalizer
 import com.kazemieh.rasteh.search.domain.SearchEntityType
 import com.kazemieh.rasteh.search.domain.SearchRequest
@@ -13,14 +10,13 @@ import com.kazemieh.rasteh.search.domain.SearchScorer
 import com.kazemieh.rasteh.search.persistence.SearchBrandAliasRepository
 import com.kazemieh.rasteh.search.persistence.SearchEventEntity
 import com.kazemieh.rasteh.search.persistence.SearchEventRepository
+import com.kazemieh.rasteh.search.persistence.SearchQueryRepository
 import org.springframework.stereotype.Service
 import java.util.UUID
 
 @Service
 class SearchService(
-    private val shopOfferRepository: ShopOfferRepository,
-    private val productRepository: CanonicalProductRepository,
-    private val shopLocationRepository: CanonicalShopLocationRepository,
+    private val searchQueryRepository: SearchQueryRepository,
     private val brandAliasRepository: SearchBrandAliasRepository,
     private val searchEventRepository: SearchEventRepository,
 ) {
@@ -99,76 +95,53 @@ class SearchService(
     }
 
     private fun searchProducts(request: SearchRequest, normalizedQuery: String): List<SearchResultItem> {
-        val productsById = productRepository.findAll().associateBy { it.id }
-        val shopsById = shopLocationRepository.findAll().associateBy { it.id }
-        val tokens = PersianTextNormalizer.tokenize(normalizedQuery)
-
-        return shopOfferRepository.findAll().asSequence()
-            .filter { it.active }
-            .filter { request.mode == null || it.saleMode == request.mode }
-            .filter { !request.freshOnly || !it.stale }
-            .filter { offer ->
-                val price = offer.priceMinorUnits
-                val minOk = request.minPriceMinorUnits == null || (price != null && price >= request.minPriceMinorUnits)
-                val maxOk = request.maxPriceMinorUnits == null || (price != null && price <= request.maxPriceMinorUnits)
-                minOk && maxOk
-            }
-            .mapNotNull { offer ->
-                val product = productsById[offer.productId] ?: return@mapNotNull null
-                val shop = shopsById[offer.shopLocationId] ?: return@mapNotNull null
-                val normalizedTitle = product.normalizedTitle ?: PersianTextNormalizer.normalize(product.title)
-                if (tokens.isNotEmpty() && tokens.none { normalizedTitle.contains(it) }) return@mapNotNull null
-
-                val distanceKm = computeDistance(request, shop.lat, shop.lng)
+        return searchQueryRepository.findProductCandidates(request, normalizedQuery)
+            .mapNotNull { row ->
+                val distanceKm = computeDistance(request, row.lat, row.lng)
                 if (request.radiusKm != null && (distanceKm == null || distanceKm > request.radiusKm)) {
                     return@mapNotNull null
                 }
 
-                val available = (offer.onHand - offer.reserved).coerceAtLeast(0)
+                val available = (row.onHand - row.reserved).coerceAtLeast(0)
                 val score = SearchScorer.score(
                     SearchScoreInput(
                         normalizedQuery = normalizedQuery,
-                        normalizedTitle = normalizedTitle,
+                        normalizedTitle = row.normalizedTitle,
                         distanceKm = distanceKm,
                         verified = true,
-                        stale = offer.stale,
-                        saleMode = offer.saleMode,
+                        stale = row.stale,
+                        saleMode = row.saleMode,
                         availableQuantity = available,
                         sponsored = false,
                     ),
                 )
 
                 SearchResultItem(
-                    id = "offer:${offer.id}",
+                    id = "offer:${row.offerId}",
                     entityType = SearchEntityType.PRODUCT,
-                    title = product.title,
-                    shopLocationId = "shop-location:${shop.id}",
-                    shopName = shop.name,
-                    saleMode = offer.saleMode,
-                    priceMinorUnits = offer.priceMinorUnits,
-                    currency = offer.currency,
+                    title = row.title,
+                    shopLocationId = "shop-location:${row.shopLocationId}",
+                    shopName = row.shopName,
+                    saleMode = row.saleMode,
+                    priceMinorUnits = row.priceMinorUnits,
+                    currency = row.currency,
                     availableQuantity = available,
                     distanceKm = distanceKm,
                     verified = true,
-                    stale = offer.stale,
-                    lastConfirmedAt = offer.lastConfirmedAt,
+                    stale = row.stale,
+                    lastConfirmedAt = row.lastConfirmedAt,
                     rankingScore = score.score,
                     rankingReasons = score.reasons,
                     sponsored = false,
-                    canonicalPath = "/p/products/${product.id}",
+                    canonicalPath = "/p/products/${row.productId}",
                 )
             }
-            .toList()
     }
 
     private fun searchShops(request: SearchRequest, normalizedQuery: String): List<SearchResultItem> {
-        val tokens = PersianTextNormalizer.tokenize(normalizedQuery)
-        return shopLocationRepository.findAll().asSequence()
-            .mapNotNull { shop ->
-                val normalizedName = shop.normalizedName ?: PersianTextNormalizer.normalize(shop.name)
-                if (tokens.isNotEmpty() && tokens.none { normalizedName.contains(it) }) return@mapNotNull null
-
-                val distanceKm = computeDistance(request, shop.lat, shop.lng)
+        return searchQueryRepository.findShopCandidates(request, normalizedQuery)
+            .mapNotNull { row ->
+                val distanceKm = computeDistance(request, row.lat, row.lng)
                 if (request.radiusKm != null && (distanceKm == null || distanceKm > request.radiusKm)) {
                     return@mapNotNull null
                 }
@@ -176,7 +149,7 @@ class SearchService(
                 val score = SearchScorer.score(
                     SearchScoreInput(
                         normalizedQuery = normalizedQuery,
-                        normalizedTitle = normalizedName,
+                        normalizedTitle = row.normalizedName,
                         distanceKm = distanceKm,
                         verified = true,
                         stale = false,
@@ -187,11 +160,11 @@ class SearchService(
                 )
 
                 SearchResultItem(
-                    id = "shop-location:${shop.id}",
+                    id = "shop-location:${row.shopLocationId}",
                     entityType = SearchEntityType.SHOP,
-                    title = shop.name,
-                    shopLocationId = "shop-location:${shop.id}",
-                    shopName = shop.name,
+                    title = row.name,
+                    shopLocationId = "shop-location:${row.shopLocationId}",
+                    shopName = row.name,
                     saleMode = null,
                     priceMinorUnits = null,
                     availableQuantity = 0,
@@ -202,10 +175,9 @@ class SearchService(
                     rankingScore = score.score,
                     rankingReasons = score.reasons,
                     sponsored = false,
-                    canonicalPath = "/p/shops/${shop.id}",
+                    canonicalPath = "/p/shops/${row.shopLocationId}",
                 )
             }
-            .toList()
     }
 
     private fun computeDistance(request: SearchRequest, lat: Double?, lng: Double?): Double? {
