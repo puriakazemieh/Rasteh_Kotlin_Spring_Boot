@@ -18,6 +18,8 @@ enum class SearchRankingReason {
     FRESH_INVENTORY,
     BUYABLE_AVAILABLE,
     RESERVABLE_AVAILABLE,
+    SELLER_HEALTH_HIGH,
+    SELLER_HEALTH_PENALTY,
     SPONSORED,
 }
 
@@ -94,6 +96,7 @@ data class SearchScoreInput(
     val saleMode: SaleMode?,
     val availableQuantity: Int,
     val sponsored: Boolean = false,
+    val sellerHealthDelta: Double = 0.0,
 )
 
 data class SearchScoreResult(
@@ -155,6 +158,16 @@ object SearchScorer {
             !input.stale && input.saleMode == SaleMode.RESERVABLE -> {
                 score += 6.0
                 reasons.add(SearchRankingReason.RESERVABLE_AVAILABLE)
+            }
+        }
+
+        if (input.sellerHealthDelta != 0.0) {
+            val bounded = input.sellerHealthDelta.coerceIn(-30.0, 20.0)
+            score += bounded
+            if (bounded > 0.0) {
+                reasons.add(SearchRankingReason.SELLER_HEALTH_HIGH)
+            } else {
+                reasons.add(SearchRankingReason.SELLER_HEALTH_PENALTY)
             }
         }
 

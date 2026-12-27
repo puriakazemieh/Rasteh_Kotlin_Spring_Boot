@@ -11,6 +11,7 @@ import com.kazemieh.rasteh.interaction.persistence.MessageRepository
 import com.kazemieh.rasteh.interaction.persistence.entity.ConversationEntity
 import com.kazemieh.rasteh.interaction.persistence.entity.MessageEntity
 import com.kazemieh.rasteh.marketplace.persistence.ShopRepository
+import com.kazemieh.rasteh.safety.application.ChatSafetyService
 import com.kazemieh.rasteh.shared.error.ChatAccessDeniedException
 import com.kazemieh.rasteh.shared.error.ConversationNotFoundException
 import com.kazemieh.rasteh.shared.error.ShopNotFoundException
@@ -29,6 +30,7 @@ class ChatService(
     private val shopRepository: ShopRepository,
     private val userRepository: UserRepository,
     private val clock: Clock = Clock.systemUTC(),
+    private val chatSafetyService: ChatSafetyService? = null,
 ) {
     companion object {
         const val MAX_PAGE_SIZE = 50
@@ -91,11 +93,20 @@ class ChatService(
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "Message body must not be blank" }
         require(trimmed.length <= MAX_MESSAGE_LENGTH) { "Message exceeds maximum length of $MAX_MESSAGE_LENGTH characters" }
+        val otherUserId = if (conversation.customer?.id == userId) {
+            conversation.shop?.owner?.id
+        } else {
+            conversation.customer?.id
+        }
+        if (otherUserId != null && !isAdmin) {
+            chatSafetyService?.assertNotBlocked(userId, otherUserId)
+        }
         enforceRateLimit(userId)
 
         val message = messageRepository.save(
             MessageEntity(conversation = conversation, senderUserId = userId, body = trimmed),
         )
+        chatSafetyService?.scanAndRecordMessage(conversationId, message.id, userId, trimmed)
         conversation.lastMessageAt = OffsetDateTime.now(clock)
         conversation.lastMessagePreview = trimmed.take(200)
         return MessageMapper.toResponse(message)

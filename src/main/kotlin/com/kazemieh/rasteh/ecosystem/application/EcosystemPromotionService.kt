@@ -2,10 +2,12 @@ package com.kazemieh.rasteh.ecosystem.application
 
 import com.kazemieh.rasteh.ecosystem.domain.*
 import com.kazemieh.rasteh.ecosystem.persistence.*
+import com.kazemieh.rasteh.pricing.persistence.OfferPriceHistoryRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.OffsetDateTime
+import java.util.UUID
 
 data class PartnerRegisteredResponse(
     val partnerId: Long,
@@ -23,6 +25,7 @@ class EcosystemPromotionService(
     private val installationRepository: PartnerInstallationRepository,
     private val auditLogRepository: PartnerAuditLogRepository,
     private val clock: Clock = Clock.systemUTC(),
+    private val priceHistoryRepository: OfferPriceHistoryRepository? = null,
 ) {
     @Transactional
     fun createSponsoredPlacement(
@@ -86,6 +89,39 @@ class EcosystemPromotionService(
                 active = true,
                 createdAt = OffsetDateTime.now(clock),
             ),
+        )
+    }
+
+    @Transactional
+    fun createVerifiedFlashDealFromHistory(
+        productId: UUID,
+        shopLocationId: Long,
+        offerId: Long,
+        shopVerified: Boolean,
+        offerStale: Boolean,
+        offerActive: Boolean,
+        claimedBasePriceMinorUnits: Long,
+        dealPriceMinorUnits: Long,
+        startsAt: OffsetDateTime,
+        endsAt: OffsetDateTime,
+        lookbackDays: Long = 30L,
+    ): LocalFlashDealEntity {
+        val repo = priceHistoryRepository
+            ?: throw IllegalStateException("OfferPriceHistoryRepository is not wired")
+        val since = OffsetDateTime.now(clock).minusDays(lookbackDays.coerceAtLeast(1L))
+        val history = repo.findAllByProductIdAndRecordedAtAfterOrderByRecordedAtAsc(productId, since)
+            .map { it.priceMinorUnits }
+        return createLocalFlashDeal(
+            shopLocationId = shopLocationId,
+            offerId = offerId,
+            shopVerified = shopVerified,
+            offerStale = offerStale,
+            offerActive = offerActive,
+            claimedBasePriceMinorUnits = claimedBasePriceMinorUnits,
+            dealPriceMinorUnits = dealPriceMinorUnits,
+            historicalPricesMinorUnits = history,
+            startsAt = startsAt,
+            endsAt = endsAt,
         )
     }
 
