@@ -10,7 +10,7 @@ import java.time.OffsetDateTime
  * Non-monetary loyalty stamp cards and anti-fraud referrals.
  * Never creates cash-convertible wallet liabilities.
  */
-@Service
+@Service("localLoyaltyService")
 class LoyaltyService(
     private val programRepository: ShopStampProgramRepository,
     private val cardRepository: UserStampCardRepository,

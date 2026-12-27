@@ -164,7 +164,7 @@ class CanonicalMarketplaceBackfillService(
                         productId = canonicalProductId,
                         variantId = canonicalVariantId,
                         externalShopProductId = legacyProduct.id,
-                        priceMinorUnits = LegacyIrrMoney.toMinorUnits(legacyProduct.price),
+                        priceMinorUnits = if (shop.type == ShopType.BUYABLE) LegacyIrrMoney.toMinorUnits(legacyProduct.price) else null,
                         saleMode = if (shop.type == ShopType.BUYABLE) SaleMode.BUYABLE else SaleMode.SHOWCASE,
                         onHand = legacyProduct.stock,
                         active = legacyProduct.active,

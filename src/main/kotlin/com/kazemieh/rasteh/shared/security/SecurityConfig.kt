@@ -96,6 +96,12 @@ class SecurityConfig(
                 // فروشگاه‌هایِ خودم — احرازشده (باید قبل از permitAll عمومیِ شاپ باشد)
                 it.requestMatchers(HttpMethod.GET, "/api/shops/mine").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/payment/callback").permitAll()
+                // Machine-to-machine endpoints authenticated via HMAC signature / per-shop API key hash
+                it.requestMatchers(
+                    HttpMethod.POST,
+                    "/api/v1/webhooks/courier/*",
+                    "/api/v1/shops/*/feed-push",
+                ).permitAll()
                 // مرورِ عمومیِ راسته/محل/شهر و نمای فروشگاه — بدونِ احراز
                 it.requestMatchers(
                     HttpMethod.GET,

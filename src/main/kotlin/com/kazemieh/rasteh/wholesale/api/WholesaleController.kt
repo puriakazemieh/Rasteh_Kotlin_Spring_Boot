@@ -6,6 +6,7 @@ import com.kazemieh.rasteh.wholesale.domain.ProformaLineInput
 import com.kazemieh.rasteh.wholesale.domain.WholesaleTierPoint
 import com.kazemieh.rasteh.wholesale.persistence.B2bProformaInvoiceEntity
 import com.kazemieh.rasteh.wholesale.persistence.WholesalePriceTierEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
@@ -25,6 +26,7 @@ class WholesaleController(
     private val service: WholesaleService,
 ) {
     @PostMapping("/offers/{offerId}/tiers")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun saveTiers(@PathVariable offerId: Long, @RequestBody req: SaveWholesaleTiersRequest): List<WholesalePriceTierEntity> =
         service.saveTiers(offerId, req.shopLocationId, req.tiers)
 

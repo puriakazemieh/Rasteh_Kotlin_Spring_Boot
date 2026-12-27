@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*
 data class StampActionRequest(val idempotencyKey: String)
 data class RegisterReferralRequest(val referrerUserId: Long, val referralCode: String)
 
-@RestController
+@RestController("localLoyaltyController")
 @RequestMapping("/api/v1/loyalty")
 class LoyaltyController(
     private val service: LoyaltyService,

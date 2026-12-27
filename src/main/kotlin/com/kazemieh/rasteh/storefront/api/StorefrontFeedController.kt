@@ -10,6 +10,7 @@ import com.kazemieh.rasteh.storefront.persistence.MerchantFeedSyncRunEntity
 import com.kazemieh.rasteh.storefront.persistence.ShopCollectionEntity
 import com.kazemieh.rasteh.storefront.persistence.ShopPortfolioEntity
 import com.kazemieh.rasteh.storefront.persistence.ShopStoryProfileEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
 data class CreateFeedConnectionRequest(
@@ -44,6 +45,7 @@ class StorefrontFeedController(
     private val service: StorefrontFeedService,
 ) {
     @PostMapping("/feed-connections")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createFeedConnection(
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateFeedConnectionRequest,
@@ -59,10 +61,12 @@ class StorefrontFeedController(
         service.processApiPushBatch(shopLocationId, rawApiKey, req.rows)
 
     @GetMapping("/feed-runs")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun listSyncRuns(@PathVariable shopLocationId: Long): List<MerchantFeedSyncRunEntity> =
         service.listSyncRuns(shopLocationId)
 
     @PutMapping("/storefront/story")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun upsertStory(
         @PathVariable shopLocationId: Long,
         @RequestBody req: UpsertShopStoryRequest,
@@ -70,6 +74,7 @@ class StorefrontFeedController(
         service.upsertShopStory(shopLocationId, req.tagline, req.storyMarkdown)
 
     @PostMapping("/storefront/portfolios")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun addPortfolio(
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreatePortfolioRequest,
@@ -77,6 +82,7 @@ class StorefrontFeedController(
         service.addPortfolio(shopLocationId, req.title, req.description, req.mediaIntentId)
 
     @PostMapping("/storefront/collections")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createCollection(
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateCollectionRequest,

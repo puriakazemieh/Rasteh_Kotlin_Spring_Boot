@@ -14,7 +14,7 @@ import com.kazemieh.rasteh.search.persistence.SearchQueryRepository
 import org.springframework.stereotype.Service
 import java.util.UUID
 
-@Service
+@Service("canonicalSearchService")
 class SearchService(
     private val searchQueryRepository: SearchQueryRepository,
     private val brandAliasRepository: SearchBrandAliasRepository,

@@ -6,6 +6,7 @@ import com.kazemieh.rasteh.basket.persistence.CategorySpecDefinitionEntity
 import com.kazemieh.rasteh.basket.persistence.OfferSpecValueEntity
 import com.kazemieh.rasteh.basket.persistence.ShoppingListEntity
 import com.kazemieh.rasteh.shared.security.UserPrincipal
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
@@ -48,6 +49,7 @@ class BasketOptimizerController(
         service.listCategorySpecs(categoryId)
 
     @PostMapping("/categories/{categoryId}/specs")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     fun defineSpec(
         @PathVariable categoryId: Long,
         @RequestBody req: DefineSpecRequest,
@@ -55,6 +57,7 @@ class BasketOptimizerController(
         service.defineCategorySpec(categoryId, req.specKey, req.labelFa, req.dataType, req.unitFa)
 
     @PostMapping("/offers/{offerId}/specs")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun setOfferSpec(
         @PathVariable offerId: Long,
         @RequestBody req: SetOfferSpecRequest,

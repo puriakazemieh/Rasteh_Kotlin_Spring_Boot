@@ -55,7 +55,7 @@ class FlywayMigrationTest @Autowired constructor(
     fun `an empty PostgreSQL database reaches the complete local migration version`() {
         val migrations = flyway.info().applied().mapNotNull { it.version?.version }
 
-        assertThat(migrations).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
+        assertThat(migrations).containsExactly(*(0..39).map { it.toString() }.toTypedArray())
     }
 
     @Test
@@ -143,7 +143,7 @@ class FlywayMigrationTest @Autowired constructor(
             .also { it.migrate() }
 
         assertThat(migrated.info().applied().mapNotNull { it.version?.version })
-            .containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
+            .containsExactly(*(0..39).map { it.toString() }.toTypedArray())
     }
 
     private fun legacyDatabaseUrl(): String =

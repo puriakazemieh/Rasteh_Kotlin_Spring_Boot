@@ -8,6 +8,7 @@ import com.kazemieh.rasteh.safety.persistence.ChatUserBlockEntity
 import com.kazemieh.rasteh.safety.persistence.SafeDealIntentEntity
 import com.kazemieh.rasteh.safety.persistence.ShopContactPrivacyEntity
 import com.kazemieh.rasteh.shared.security.UserPrincipal
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
@@ -80,6 +81,7 @@ class ChatSafetyController(
         service.listBlockedUsers(principal.id)
 
     @PutMapping("/shops/{shopLocationId}/contact-privacy")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun updateContactPrivacy(
         @PathVariable shopLocationId: Long,
         @RequestBody req: UpdateContactPrivacyRequest,

@@ -5,6 +5,7 @@ import com.kazemieh.rasteh.substitution.application.SubstitutionService
 import com.kazemieh.rasteh.substitution.domain.SubstitutionPolicy
 import com.kazemieh.rasteh.substitution.persistence.OrderSubstitutionPreferenceEntity
 import com.kazemieh.rasteh.substitution.persistence.SubstitutionProposalEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
@@ -35,6 +36,7 @@ class SubstitutionController(
         service.setPreference(orderId, principal.id, req.policy)
 
     @PostMapping("/orders/{orderId}/substitutions")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun propose(
         @PathVariable orderId: Long,
         @RequestBody req: ProposeSubstitutionRequest,

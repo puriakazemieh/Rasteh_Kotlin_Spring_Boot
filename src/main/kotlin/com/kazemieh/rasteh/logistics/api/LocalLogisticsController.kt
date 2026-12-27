@@ -5,6 +5,7 @@ import com.kazemieh.rasteh.logistics.domain.FulfillmentMode
 import com.kazemieh.rasteh.logistics.domain.ShipmentStatus
 import com.kazemieh.rasteh.logistics.persistence.FulfillmentShipmentEntity
 import com.kazemieh.rasteh.logistics.persistence.ShopDeliveryZoneEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
 
@@ -41,6 +42,7 @@ class LocalLogisticsController(
     private val service: LocalLogisticsService,
 ) {
     @PostMapping("/shops/{shopLocationId}/delivery-zones")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createZone(
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateDeliveryZoneRequest,
@@ -63,6 +65,7 @@ class LocalLogisticsController(
         service.quoteDeliveryFee(shopLocationId, mode, distanceKm)
 
     @PostMapping("/shipments")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createShipment(@RequestBody req: CreateShipmentRequest): ShipmentCreatedResponse =
         service.createShipment(
             orderId = req.orderId,
@@ -74,6 +77,7 @@ class LocalLogisticsController(
         )
 
     @PostMapping("/shipments/{id}/verify-pod")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun verifyPod(
         @PathVariable id: Long,
         @RequestBody req: VerifyPodRequest,

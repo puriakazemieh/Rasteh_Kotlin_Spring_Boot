@@ -19,7 +19,7 @@ data class SearchClickEventRequest(
     val intent: String = "CLICK",
 )
 
-@RestController
+@RestController("canonicalSearchController")
 @RequestMapping("/api/v1/search")
 class SearchController(
     private val searchService: SearchService,

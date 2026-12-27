@@ -5,6 +5,7 @@ import com.kazemieh.rasteh.surplus.application.SurplusBagService
 import com.kazemieh.rasteh.surplus.domain.SurplusConditionType
 import com.kazemieh.rasteh.surplus.persistence.SurplusBagReservationEntity
 import com.kazemieh.rasteh.surplus.persistence.SurplusLocalBagEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
@@ -32,6 +33,7 @@ class SurplusBagController(
     fun listToday(): List<SurplusLocalBagEntity> = service.listAvailableToday()
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun publish(@RequestBody req: PublishSurplusBagRequest): SurplusLocalBagEntity =
         service.publishBag(
             req.shopLocationId, req.titleFa, req.conditionType, req.conditionDisclosureFa,

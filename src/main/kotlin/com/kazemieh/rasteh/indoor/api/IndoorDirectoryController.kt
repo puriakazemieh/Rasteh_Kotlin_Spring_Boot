@@ -5,6 +5,7 @@ import com.kazemieh.rasteh.indoor.application.OfflineBuildingPackDto
 import com.kazemieh.rasteh.indoor.application.PublicIndoorUnitDto
 import com.kazemieh.rasteh.indoor.persistence.IndoorBuildingEntity
 import com.kazemieh.rasteh.indoor.persistence.IndoorUnitLocationEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
 data class UpsertIndoorUnitRequest(
@@ -33,6 +34,7 @@ class IndoorDirectoryController(private val service: IndoorDirectoryService) {
         service.searchUnits(buildingId, floor, q)
 
     @PostMapping("/buildings/{buildingId}/units")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     fun upsertUnit(
         @PathVariable buildingId: Long,
         @RequestBody req: UpsertIndoorUnitRequest,

@@ -3,6 +3,7 @@ package com.kazemieh.rasteh.chattools.api
 import com.kazemieh.rasteh.chattools.application.ChatToolsService
 import com.kazemieh.rasteh.chattools.persistence.ChatOfferCardEntity
 import com.kazemieh.rasteh.chattools.persistence.MerchantQuickReplyEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
 
@@ -25,10 +26,12 @@ class ChatToolsController(private val service: ChatToolsService) {
         service.listQuickReplies(shopLocationId)
 
     @PostMapping("/shops/{shopLocationId}/quick-replies")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun addQuickReply(@PathVariable shopLocationId: Long, @RequestBody req: AddQuickReplyRequest): MerchantQuickReplyEntity =
         service.addQuickReply(shopLocationId, req.shortcutKey, req.titleFa, req.bodyFa)
 
     @PostMapping("/offer-cards")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun sendOfferCard(@RequestBody req: SendOfferCardRequest): ChatOfferCardEntity =
         service.sendOfferCard(req.conversationId, req.shopLocationId, req.offerId, req.titleFa, req.quotedPriceMinorUnits, req.quantity, req.expiresAt)
 

@@ -35,6 +35,11 @@ class NotificationOutboxDispatcher(
 
     @Scheduled(fixedDelayString = "\${app.platform.outbox-poll-ms:30000}")
     @Transactional
+    fun dispatchDueScheduled() {
+        dispatchDue(OffsetDateTime.now())
+    }
+
+    @Transactional
     fun dispatchDue(now: OffsetDateTime = OffsetDateTime.now()): Int {
         val due = outboxRepository.findAllByStatusInAndNextAttemptAtBefore(
             listOf(OutboxStatus.PENDING, OutboxStatus.FAILED),

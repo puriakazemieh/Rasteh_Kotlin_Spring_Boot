@@ -6,6 +6,7 @@ import com.kazemieh.rasteh.ecosystem.persistence.LocalFlashDealEntity
 import com.kazemieh.rasteh.ecosystem.persistence.PartnerInstallationEntity
 import com.kazemieh.rasteh.ecosystem.persistence.SponsoredPlacementEntity
 import com.kazemieh.rasteh.shared.security.UserPrincipal
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
@@ -47,6 +48,7 @@ class EcosystemPromotionController(
         service.listTodayFlashDeals()
 
     @PostMapping("/shops/{shopLocationId}/sponsored-placements")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createPlacement(
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateSponsoredPlacementRequest,
@@ -63,10 +65,12 @@ class EcosystemPromotionController(
         )
 
     @GetMapping("/shops/{shopLocationId}/sponsored-placements")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun listPlacements(@PathVariable shopLocationId: Long): List<SponsoredPlacementEntity> =
         service.listShopPlacements(shopLocationId)
 
     @PostMapping("/shops/{shopLocationId}/flash-deals")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createFlashDeal(
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateLocalFlashDealRequest,
@@ -85,6 +89,7 @@ class EcosystemPromotionController(
         )
 
     @PostMapping("/shops/{shopLocationId}/plugins/install")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun installPlugin(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
@@ -98,6 +103,7 @@ class EcosystemPromotionController(
         )
 
     @DeleteMapping("/shops/{shopLocationId}/plugins/{installationId}")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun revokePlugin(
         @PathVariable shopLocationId: Long,
         @PathVariable installationId: Long,
@@ -105,6 +111,7 @@ class EcosystemPromotionController(
         service.revokeInstallation(installationId)
 
     @GetMapping("/shops/{shopLocationId}/plugins")
+    @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun listPlugins(@PathVariable shopLocationId: Long): List<PartnerInstallationEntity> =
         service.listActiveInstallations(shopLocationId)
 }
