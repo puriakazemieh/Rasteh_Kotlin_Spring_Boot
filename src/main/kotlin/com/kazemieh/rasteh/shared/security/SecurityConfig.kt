@@ -119,6 +119,7 @@ class SecurityConfig(
                     "/api/v1/products/*/price-history",
                     "/api/v1/local-services/catalog",
                     "/api/v1/shops/*/storefront",
+                    "/api/v1/shops/*/trust-card",
                     "/api/v1/local-services/specialists",
                     "/api/v1/shops/*/directory",
                     "/api/v1/feed/local",
