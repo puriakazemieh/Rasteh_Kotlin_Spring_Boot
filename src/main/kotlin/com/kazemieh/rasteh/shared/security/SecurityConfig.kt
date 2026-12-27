@@ -115,6 +115,8 @@ class SecurityConfig(
                 it.requestMatchers(
                     HttpMethod.GET,
                     "/api/v1/offers/**",
+                    "/api/v1/products/*/offers/compare",
+                    "/api/v1/products/*/price-history",
                     "/api/v1/search/**",
                     "/p/**",
                     "/robots.txt",
