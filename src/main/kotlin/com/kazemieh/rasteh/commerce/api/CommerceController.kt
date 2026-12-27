@@ -40,7 +40,13 @@ class CommerceController(
         @PathVariable id: UUID,
         @RequestBody body: CompletePickupRequest,
     ) = commerceService.completePickup(principal.id, id, body.code)
+
+    @PostMapping("/orders/{id}/cancel-request")
+    fun requestCancel(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable id: UUID) =
+        commerceService.requestCancel(principal.id, id)
 }
+
+data class ApproveRefundRequest(val businessRef: String, val idempotencyKey: String)
 
 @RestController
 @RequestMapping("/api/admin/v1/commerce")
@@ -50,4 +56,11 @@ class CommerceAdminController(
 ) {
     @PostMapping("/reconcile")
     fun reconcile() = commerceService.runReconciliation()
+
+    @PostMapping("/orders/{id}/refund")
+    fun approveRefund(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable id: UUID,
+        @RequestBody body: ApproveRefundRequest,
+    ) = commerceService.approveCancelAndRefund(principal.id, id, body.businessRef, body.idempotencyKey)
 }

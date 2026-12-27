@@ -179,4 +179,54 @@ class CommerceService(
         if (order.userId != userId) throw SecurityException("Not authorized to view this order")
         return order
     }
+
+    @Transactional
+    fun requestCancel(userId: Long, orderId: UUID): CommerceOrderEntity {
+        val order = getOrderForUser(userId, orderId)
+        CommerceStateMachine.requireTransition(order.status, CommerceOrderStatus.CANCEL_REQUESTED)
+        order.status = CommerceOrderStatus.CANCEL_REQUESTED
+        return orderRepository.save(order)
+    }
+
+    @Transactional
+    fun approveCancelAndRefund(
+        adminUserId: Long,
+        orderId: UUID,
+        businessRef: String,
+        idempotencyKey: String,
+    ): CommerceOrderEntity {
+        val cleanKey = idempotencyKey.trim()
+        require(cleanKey.isNotEmpty()) { "idempotencyKey must not be blank" }
+        val order = orderRepository.findById(orderId).orElseThrow { NoSuchElementException("Order not found") }
+        ledgerRepository.findByIdempotencyKey(cleanKey)?.let { return order }
+
+        CommerceStateMachine.requireTransition(order.status, CommerceOrderStatus.CANCELLED)
+        order.status = CommerceOrderStatus.CANCELLED
+        CommerceStateMachine.requireTransition(order.status, CommerceOrderStatus.REFUND_PENDING)
+        order.status = CommerceOrderStatus.REFUND_PENDING
+
+        // Release reserved stock for every order line
+        orderLineRepository.findAllByOrderId(order.id).forEach { line ->
+            shopOfferRepository.findLockedById(line.offerId)?.let { offer ->
+                offer.reserved = (offer.reserved - line.quantity).coerceAtLeast(0)
+                shopOfferRepository.save(offer)
+            }
+        }
+
+        if (order.payableTotalMinorUnits > 0L) {
+            ledgerRepository.save(
+                CommerceLedgerEntryEntity(
+                    orderId = order.id,
+                    entryType = LedgerEntryType.REFUND,
+                    amountMinorUnits = order.payableTotalMinorUnits,
+                    businessRef = businessRef.trim().take(120),
+                    idempotencyKey = cleanKey.take(120),
+                    actorUserId = adminUserId,
+                ),
+            )
+        }
+        CommerceStateMachine.requireTransition(order.status, CommerceOrderStatus.REFUNDED)
+        order.status = CommerceOrderStatus.REFUNDED
+        return orderRepository.save(order)
+    }
 }
