@@ -70,6 +70,7 @@ class SupportModerationCaseEntity(
 interface MediaUploadIntentRepository : JpaRepository<MediaUploadIntentEntity, UUID>
 interface NotificationOutboxRepository : JpaRepository<NotificationOutboxEntity, UUID> {
     fun findByDedupeKey(dedupeKey: String): NotificationOutboxEntity?
+    fun findAllByStatusInAndNextAttemptAtBefore(statuses: List<OutboxStatus>, now: OffsetDateTime): List<NotificationOutboxEntity>
 }
 interface SupportModerationCaseRepository : JpaRepository<SupportModerationCaseEntity, UUID> {
     fun findAllByStatusOrderBySlaDueAtAsc(status: ModerationCaseStatus): List<SupportModerationCaseEntity>
