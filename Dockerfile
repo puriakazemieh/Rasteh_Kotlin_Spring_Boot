@@ -8,8 +8,9 @@ RUN addgroup -S rasteh && adduser -S rasteh -G rasteh
 
 WORKDIR /app
 
-# Copy single executable bootJar (exclude *-plain.jar in CI before docker build)
-COPY --chown=rasteh:rasteh build/libs/*.jar /app/app.jar
+# Copy single executable bootJar (plain jar excluded via .dockerignore)
+ARG JAR_FILE=build/libs/Rasteh-0.0.1-SNAPSHOT.jar
+COPY --chown=rasteh:rasteh ${JAR_FILE} /app/app.jar
 
 USER rasteh:rasteh
 
