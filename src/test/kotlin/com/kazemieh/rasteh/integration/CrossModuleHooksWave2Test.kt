@@ -1,11 +1,17 @@
 package com.kazemieh.rasteh.integration
 
+import com.kazemieh.rasteh.canonical.persistence.CanonicalShopLocationRepository
+import com.kazemieh.rasteh.canonical.persistence.ShopOfferRepository
+import com.kazemieh.rasteh.canonical.persistence.entity.ShopLocationEntity
+import com.kazemieh.rasteh.canonical.persistence.entity.ShopOfferEntity
 import com.kazemieh.rasteh.chattools.persistence.ChatOfferCardEntity
 import com.kazemieh.rasteh.chattools.persistence.ChatOfferCardRepository
 import com.kazemieh.rasteh.ecosystem.persistence.LocalFlashDealEntity
 import com.kazemieh.rasteh.ecosystem.persistence.LocalFlashDealRepository
 import com.kazemieh.rasteh.ecosystem.persistence.SponsoredPlacementEntity
 import com.kazemieh.rasteh.ecosystem.persistence.SponsoredPlacementRepository
+import com.kazemieh.rasteh.features.PriceAlertRepository
+import com.kazemieh.rasteh.features.entity.PriceAlertEntity
 import com.kazemieh.rasteh.logistics.application.LocalLogisticsService
 import com.kazemieh.rasteh.logistics.domain.PodCodeVerifier
 import com.kazemieh.rasteh.logistics.domain.ShipmentStatus
@@ -23,6 +29,7 @@ import com.kazemieh.rasteh.marketplace.persistence.entity.ShopProductEntity
 import com.kazemieh.rasteh.platform.application.PlatformService
 import com.kazemieh.rasteh.platform.domain.ModerationQueueType
 import com.kazemieh.rasteh.platform.domain.ModerationSeverity
+import com.kazemieh.rasteh.platform.domain.NotificationChannel
 import com.kazemieh.rasteh.safety.application.ChatSafetyService
 import com.kazemieh.rasteh.safety.domain.FailClosedEscrowPartnerAdapter
 import com.kazemieh.rasteh.safety.persistence.ChatSafetyFlagRepository
@@ -33,6 +40,7 @@ import com.kazemieh.rasteh.scorecard.persistence.GuaranteeClaimRepository
 import com.kazemieh.rasteh.scorecard.persistence.SellerHealthSnapshotEntity
 import com.kazemieh.rasteh.scorecard.persistence.SellerHealthSnapshotRepository
 import com.kazemieh.rasteh.shared.scheduling.BenchmarkLifecycleScheduler
+import com.kazemieh.rasteh.shared.scheduling.DailyHealthAndAlertsScheduler
 import com.kazemieh.rasteh.storefront.application.StorefrontFeedService
 import com.kazemieh.rasteh.storefront.domain.ApiKeyHasher
 import com.kazemieh.rasteh.storefront.domain.FeedPushRow
@@ -64,44 +72,53 @@ class CrossModuleHooksWave2Test {
     private val now = OffsetDateTime.now(fixedClock)
 
     @Test
-    fun `search ranks sponsored top (max 2) and boosts reliable sellers over at-risk sellers`() {
+    fun `search ranks sponsored top with 20 percent cap and boosts reliable sellers over standard`() {
         val shops = mockk<ShopRepository>()
         val products = mockk<ShopProductRepository>()
         val health = mockk<SellerHealthSnapshotRepository>()
         val sponsored = mockk<SponsoredPlacementRepository>()
 
-        val shopAtRisk = ShopEntity(id = 1L, name = "AtRisk", status = ShopStatus.APPROVED)
-        val shopReliable = ShopEntity(id = 2L, name = "Reliable", status = ShopStatus.APPROVED)
-        val shopSponsored = ShopEntity(id = 3L, name = "Sponsored", status = ShopStatus.APPROVED)
+        val shopStandard = ShopEntity(id = 1L, name = "Standard", status = ShopStatus.APPROVED)
+        val shopTop = ShopEntity(id = 2L, name = "Top", status = ShopStatus.APPROVED)
+        val shopSp1 = ShopEntity(id = 3L, name = "Sp1", status = ShopStatus.APPROVED)
+        val shopSp2 = ShopEntity(id = 4L, name = "Sp2", status = ShopStatus.APPROVED)
 
-        val pAtRisk = ShopProductEntity(id = 30L, shop = shopAtRisk, name = "Cable", price = BigDecimal(1000))
-        val pReliable = ShopProductEntity(id = 10L, shop = shopReliable, name = "Cable Pro", price = BigDecimal(1000))
-        val pSponsored = ShopProductEntity(id = 20L, shop = shopSponsored, name = "Cable Ad", price = BigDecimal(1000))
+        val pStandard = ShopProductEntity(id = 30L, shop = shopStandard, name = "Cable", price = BigDecimal(1000))
+        val pStandard2 = ShopProductEntity(id = 40L, shop = shopStandard, name = "Cable 2", price = BigDecimal(1000))
+        val pTop = ShopProductEntity(id = 10L, shop = shopTop, name = "Cable Pro", price = BigDecimal(1000))
+        val pSp1 = ShopProductEntity(id = 20L, shop = shopSp1, name = "Cable Ad 1", price = BigDecimal(1000))
+        val pSp2 = ShopProductEntity(id = 21L, shop = shopSp2, name = "Cable Ad 2", price = BigDecimal(1000))
 
-        every { products.findAll(any<Specification<ShopProductEntity>>(), any<Sort>()) } returns listOf(pAtRisk, pSponsored, pReliable)
+        // 5 total items -> strict 20% cap = max 1 sponsored at top, 2nd sponsored placed after organic
+        every { products.findAll(any<Specification<ShopProductEntity>>(), any<Sort>()) } returns
+            listOf(pStandard, pStandard2, pSp1, pSp2, pTop)
         every { sponsored.findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqual(any(), any()) } returns listOf(
             SponsoredPlacementEntity(id = 1L, shopLocationId = 3L, offerId = 20L, active = true, startsAt = now.minusHours(1), endsAt = now.plusHours(1)),
+            SponsoredPlacementEntity(id = 2L, shopLocationId = 4L, offerId = 21L, active = true, startsAt = now.minusHours(1), endsAt = now.plusHours(1)),
         )
         every { health.findAllById(any<Iterable<Long>>()) } returns listOf(
             SellerHealthSnapshotEntity(shopLocationId = 1L, tier = "STANDARD"),
             SellerHealthSnapshotEntity(shopLocationId = 2L, tier = "TOP_LOCAL"),
             SellerHealthSnapshotEntity(shopLocationId = 3L, tier = "STANDARD"),
+            SellerHealthSnapshotEntity(shopLocationId = 4L, tier = "STANDARD"),
         )
 
         val service = SearchService(shops, products, health, sponsored)
         val result = service.searchProducts("cable", null, null, null, null, null, null)
 
-        assertThat(result.map { it.id }).containsExactly(20L, 10L, 30L)
+        assertThat(result.map { it.id }).containsExactly(20L, 10L, 40L, 30L, 21L)
     }
 
     @Test
-    fun `storefront feed push syncs valid rows into shop_products`() {
+    fun `storefront feed push syncs shop_products and renews canonical ShopOfferEntity freshness`() {
         val connections = mockk<MerchantFeedConnectionRepository>()
         val runs = mockk<MerchantFeedSyncRunRepository>()
         val products = mockk<ShopProductRepository>()
         val shops = mockk<ShopRepository>()
+        val canonicalOffers = mockk<ShopOfferRepository>()
         val shop = ShopEntity(id = 5L, name = "Shop 5", status = ShopStatus.APPROVED)
         val existing = ShopProductEntity(id = 11L, shop = shop, name = "Router X", price = BigDecimal(500), stock = 1)
+        val linkedOffer = ShopOfferEntity(externalShopProductId = 11L, priceMinorUnits = 500L, onHand = 1, stale = true, lastConfirmedAt = now.minusDays(5))
         val rawKey = "rst_valid_key"
 
         every { connections.findAllByShopLocationIdAndActiveTrue(5L) } returns listOf(
@@ -115,10 +132,13 @@ class CrossModuleHooksWave2Test {
         every { products.save(any()) } answers {
             firstArg<ShopProductEntity>().also { savedProducts += it }
         }
+        every { canonicalOffers.findByExternalShopProductId(11L) } returns linkedOffer
+        every { canonicalOffers.findByExternalShopProductId(match { it != 11L }) } returns null
+        every { canonicalOffers.save(any()) } answers { firstArg() }
 
         val service = StorefrontFeedService(
             connections, runs, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            fixedClock, products, shops,
+            fixedClock, products, shops, canonicalOffers,
         )
         val report = service.processApiPushBatch(
             shopLocationId = 5L,
@@ -136,6 +156,10 @@ class CrossModuleHooksWave2Test {
         assertThat(existing.price).isEqualTo(BigDecimal.valueOf(99000L))
         assertThat(existing.stock).isEqualTo(7)
         assertThat(existing.active).isTrue()
+        assertThat(linkedOffer.stale).isFalse()
+        assertThat(linkedOffer.lastConfirmedAt).isEqualTo(now)
+        assertThat(linkedOffer.priceMinorUnits).isEqualTo(99000L)
+        assertThat(linkedOffer.onHand).isEqualTo(7)
         val created = savedProducts.first { it.name == "New Switch" }
         assertThat(created.price).isEqualTo(BigDecimal.valueOf(45000L))
         assertThat(created.active).isFalse()
@@ -243,5 +267,59 @@ class CrossModuleHooksWave2Test {
         assertThat(sub.status).isEqualTo(SubstitutionStatus.EXPIRED.name)
         assertThat(sub.decidedAt).isEqualTo(now)
         assertThat(card.status).isEqualTo("EXPIRED")
+    }
+
+    @Test
+    fun `daily scheduler recomputes seller health snapshots and triggers price drop alerts`() {
+        val locRepo = mockk<CanonicalShopLocationRepository>()
+        val offerRepo = mockk<ShopOfferRepository>()
+        val scorecard = mockk<SellerScorecardService>(relaxed = true)
+        val alertRepo = mockk<PriceAlertRepository>()
+        val platform = mockk<PlatformService>(relaxed = true)
+
+        val loc = ShopLocationEntity(externalShopId = 12L)
+        every { locRepo.findAll() } returns listOf(loc)
+        every { offerRepo.findAllByShopLocationIdAndActiveTrue(loc.id) } returns listOf(
+            ShopOfferEntity(stale = false),
+            ShopOfferEntity(stale = false),
+            ShopOfferEntity(stale = true),
+        )
+
+        val pDropped = ShopProductEntity(id = 7L, price = BigDecimal(800), active = true)
+        val pHigh = ShopProductEntity(id = 8L, price = BigDecimal(1500), active = true)
+        val alertHit = PriceAlertEntity(id = 1L, userId = 42L, product = pDropped, targetPrice = BigDecimal(900), active = true)
+        val alertMiss = PriceAlertEntity(id = 2L, userId = 43L, product = pHigh, targetPrice = BigDecimal(900), active = true)
+        every { alertRepo.findAllByActiveTrue() } returns listOf(alertHit, alertMiss)
+        every { alertRepo.save(any()) } answers { firstArg() }
+
+        val daily = DailyHealthAndAlertsScheduler(locRepo, offerRepo, scorecard, alertRepo, platform)
+        val snapshots = daily.recomputeSellerHealthSnapshots()
+        val alertsFired = daily.sweepPriceAlerts()
+
+        assertThat(snapshots).isEqualTo(1)
+        verify(exactly = 1) {
+            scorecard.computeAndSaveSnapshot(
+                shopLocationId = 12L,
+                freshOffersCount = 2,
+                totalOffersCount = 3,
+                responseMedianMinutes = 30,
+                oosCancelCount = 0,
+                totalOrdersCount = 0,
+                verifiedVisits30d = 0,
+            )
+        }
+        assertThat(alertsFired).isEqualTo(1)
+        assertThat(alertHit.active).isFalse()
+        assertThat(alertMiss.active).isTrue()
+        verify(exactly = 1) {
+            platform.enqueueNotification(
+                recipientUserId = 42L,
+                channel = NotificationChannel.IN_APP,
+                templateKey = "PRICE_ALERT_DROP",
+                dedupeKey = "price-alert:1:800",
+                mandatory = false,
+                payloadJson = any(),
+            )
+        }
     }
 }

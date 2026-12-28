@@ -34,6 +34,8 @@ interface LegacyProductCrosswalkRepository : JpaRepository<LegacyProductCrosswal
 
 interface ShopOfferRepository : JpaRepository<ShopOfferEntity, UUID> {
     fun findAllByActiveTrue(pageable: Pageable): Page<ShopOfferEntity>
+    fun findByExternalShopProductId(externalShopProductId: Long): ShopOfferEntity?
+    fun findAllByShopLocationIdAndActiveTrue(shopLocationId: UUID): List<ShopOfferEntity>
     @Lock(LockModeType.PESSIMISTIC_WRITE) fun findLockedById(id: UUID): ShopOfferEntity?
 }
 interface InventoryLedgerRepository : JpaRepository<InventoryLedgerEntity, UUID> { fun findByOfferIdAndIdempotencyKey(offerId: UUID, idempotencyKey: String): InventoryLedgerEntity? }

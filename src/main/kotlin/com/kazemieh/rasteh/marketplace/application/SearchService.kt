@@ -110,13 +110,14 @@ class SearchService(
                 ?.toSet()
                 .orEmpty()
             val healthMap = loadHealthBoostMap(base.mapNotNull { it.shop?.id }.distinct())
-            // Keep sponsored items clearly separated at the top (max 2) and boost organic items by seller health tier
+            // Enforce a strict 20% sponsored cap at the top and boost organic items by seller health tier
             val (sponsored, organic) = base.partition { it.id in sponsoredOfferIds }
+            val sponsoredCap = (base.size / 5).coerceAtLeast(if (organic.isEmpty()) sponsored.size else 0)
             val orderedOrganic = organic.sortedWith(
                 compareByDescending<ShopProductEntity> { healthMap[it.shop?.id] ?: 0.0 }.thenByDescending { it.id },
             )
-            val orderedSponsored = sponsored.take(2)
-            val overflowSponsored = sponsored.drop(2)
+            val orderedSponsored = sponsored.take(sponsoredCap)
+            val overflowSponsored = sponsored.drop(sponsoredCap)
             orderedSponsored + orderedOrganic + overflowSponsored
         } else {
             base

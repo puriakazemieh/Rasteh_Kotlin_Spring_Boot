@@ -5,4 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository
 
 interface PriceAlertRepository : JpaRepository<PriceAlertEntity, Long> {
     fun findAllByUserIdOrderByIdDesc(userId: Long): List<PriceAlertEntity>
+    fun findAllByActiveTrue(): List<PriceAlertEntity>
 }

@@ -1,5 +1,6 @@
 package com.kazemieh.rasteh.storefront.application
 
+import com.kazemieh.rasteh.canonical.persistence.ShopOfferRepository
 import com.kazemieh.rasteh.marketplace.persistence.ShopProductRepository
 import com.kazemieh.rasteh.marketplace.persistence.ShopRepository
 import com.kazemieh.rasteh.marketplace.persistence.entity.ShopProductEntity
@@ -51,6 +52,7 @@ class StorefrontFeedService(
     private val clock: Clock = Clock.systemUTC(),
     private val shopProductRepository: ShopProductRepository? = null,
     private val shopRepository: ShopRepository? = null,
+    private val shopOfferRepository: ShopOfferRepository? = null,
 ) {
     @Transactional
     fun createFeedConnection(
@@ -107,7 +109,7 @@ class StorefrontFeedService(
         val eval = FeedRowValidator.evaluateBatch(rows)
         val finishedAt = OffsetDateTime.now(clock)
 
-        syncValidRowsToOffers(shopLocationId, eval.validRows)
+        syncValidRowsToOffers(shopLocationId, eval.validRows, finishedAt)
 
         val errorsJson = eval.errors.joinToString(prefix = "[", postfix = "]") { err ->
             val escapedSku = err.externalSku.replace("\"", "\\\"")
@@ -223,7 +225,7 @@ class StorefrontFeedService(
      * Synchronizes valid pushed feed rows into `shop_products` (legacy offers table) when wired.
      * Matches existing items by case-insensitive product title inside the same shop.
      */
-    private fun syncValidRowsToOffers(shopLocationId: Long, validRows: List<FeedPushRow>) {
+    private fun syncValidRowsToOffers(shopLocationId: Long, validRows: List<FeedPushRow>, syncedAt: OffsetDateTime) {
         if (validRows.isEmpty()) return
         val productRepo = shopProductRepository ?: return
         val shopRepo = shopRepository ?: return
@@ -243,6 +245,17 @@ class StorefrontFeedService(
             target.active = row.stockCount > 0
             val saved = productRepo.save(target)
             existingByName[normalizedName] = saved
+
+            // Also renew canonical ShopOfferEntity freshness when linked via external_shop_product_id
+            val canonicalRepo = shopOfferRepository ?: continue
+            canonicalRepo.findByExternalShopProductId(saved.id)?.let { offer ->
+                offer.priceMinorUnits = row.priceMinorUnits
+                offer.onHand = row.stockCount
+                offer.active = row.stockCount > 0
+                offer.stale = false
+                offer.lastConfirmedAt = syncedAt
+                canonicalRepo.save(offer)
+            }
         }
     }
 }
