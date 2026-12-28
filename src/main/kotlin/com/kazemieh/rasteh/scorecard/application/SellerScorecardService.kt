@@ -1,5 +1,8 @@
 package com.kazemieh.rasteh.scorecard.application
 
+import com.kazemieh.rasteh.platform.application.PlatformService
+import com.kazemieh.rasteh.platform.domain.ModerationQueueType
+import com.kazemieh.rasteh.platform.domain.ModerationSeverity
 import com.kazemieh.rasteh.scorecard.domain.*
 import com.kazemieh.rasteh.scorecard.persistence.*
 import org.springframework.stereotype.Service
@@ -13,6 +16,7 @@ class SellerScorecardService(
     private val badgeRepository: ShopTrustBadgeRepository,
     private val claimRepository: GuaranteeClaimRepository,
     private val clock: Clock = Clock.systemUTC(),
+    private val platformService: PlatformService? = null,
 ) {
     @Transactional
     fun computeAndSaveSnapshot(
@@ -112,7 +116,7 @@ class SellerScorecardService(
     ): GuaranteeClaimEntity {
         require(reason.isNotBlank()) { "Guarantee claim reason is required" }
         val now = OffsetDateTime.now(clock)
-        return claimRepository.save(
+        val saved = claimRepository.save(
             GuaranteeClaimEntity(
                 userId = userId,
                 shopLocationId = shopLocationId,
@@ -125,6 +129,17 @@ class SellerScorecardService(
                 updatedAt = now,
             ),
         )
+        platformService?.let { ps ->
+            runCatching {
+                ps.openModerationCase(
+                    queueType = ModerationQueueType.REPORT,
+                    targetId = "guarantee-claim:${saved.id ?: referenceId}",
+                    severity = ModerationSeverity.HIGH,
+                    auditNote = "Guarantee claim for shop $shopLocationId: ${reason.trim().take(200)}",
+                )
+            }
+        }
+        return saved
     }
 
     @Transactional

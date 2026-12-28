@@ -2,6 +2,8 @@ package com.kazemieh.rasteh.logistics.application
 
 import com.kazemieh.rasteh.logistics.domain.*
 import com.kazemieh.rasteh.logistics.persistence.*
+import com.kazemieh.rasteh.marketplace.domain.OrderStatus
+import com.kazemieh.rasteh.marketplace.order.MarketplaceOrderRepository
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -51,6 +53,7 @@ class LocalLogisticsService(
     @Value("\${app.logistics.webhook-secret:}")
     private val webhookSecret: String = "",
     private val clock: Clock = Clock.systemUTC(),
+    private val marketplaceOrderRepository: MarketplaceOrderRepository? = null,
 ) {
     @Transactional
     fun createDeliveryZone(
@@ -180,7 +183,15 @@ class LocalLogisticsService(
         shipment.status = ShipmentStatus.DELIVERED.name
         shipment.podVerifiedAt = now
         shipment.updatedAt = now
-        return shipmentRepository.save(shipment)
+        val saved = shipmentRepository.save(shipment)
+        // Cross-module POD → Order completion hook (only transitions READY orders cleanly)
+        marketplaceOrderRepository?.findById(shipment.orderId)?.orElse(null)?.let { order ->
+            if (order.status == OrderStatus.READY) {
+                order.status = OrderStatus.COMPLETED
+                marketplaceOrderRepository.save(order)
+            }
+        }
+        return saved
     }
 
     @Transactional

@@ -34,4 +34,5 @@ interface OrderSubstitutionPreferenceRepository : JpaRepository<OrderSubstitutio
 
 interface SubstitutionProposalRepository : JpaRepository<SubstitutionProposalEntity, Long> {
     fun findAllByOrderIdOrderByCreatedAtDesc(orderId: Long): List<SubstitutionProposalEntity>
+    fun findAllByStatusAndExpiresAtBefore(status: String, now: OffsetDateTime): List<SubstitutionProposalEntity>
 }

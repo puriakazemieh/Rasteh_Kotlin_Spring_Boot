@@ -157,10 +157,16 @@ class PartnerAuditLogEntity(
 
 interface SponsoredPlacementRepository : JpaRepository<SponsoredPlacementEntity, Long> {
     fun findAllByShopLocationIdOrderByCreatedAtDesc(shopLocationId: Long): List<SponsoredPlacementEntity>
+    fun findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqual(
+        nowStart: OffsetDateTime,
+        nowEnd: OffsetDateTime,
+    ): List<SponsoredPlacementEntity>
+    fun findAllByActiveTrueAndEndsAtBefore(now: OffsetDateTime): List<SponsoredPlacementEntity>
 }
 
 interface LocalFlashDealRepository : JpaRepository<LocalFlashDealEntity, Long> {
     fun findAllByActiveTrueAndEndsAtAfterOrderByDiscountPercentDesc(now: OffsetDateTime): List<LocalFlashDealEntity>
+    fun findAllByActiveTrueAndEndsAtBefore(now: OffsetDateTime): List<LocalFlashDealEntity>
 }
 
 interface EcosystemPartnerRepository : JpaRepository<EcosystemPartnerEntity, Long>

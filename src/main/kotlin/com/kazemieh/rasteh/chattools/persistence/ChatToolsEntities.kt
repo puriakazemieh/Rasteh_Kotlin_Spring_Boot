@@ -48,4 +48,5 @@ interface MerchantChatAutomationRepository : JpaRepository<MerchantChatAutomatio
 
 interface ChatOfferCardRepository : JpaRepository<ChatOfferCardEntity, Long> {
     fun findAllByConversationIdOrderByCreatedAtDesc(conversationId: Long): List<ChatOfferCardEntity>
+    fun findAllByStatusAndExpiresAtBefore(status: String, now: OffsetDateTime): List<ChatOfferCardEntity>
 }

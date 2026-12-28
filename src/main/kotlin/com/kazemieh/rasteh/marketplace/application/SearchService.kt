@@ -1,5 +1,6 @@
 package com.kazemieh.rasteh.marketplace.application
 
+import com.kazemieh.rasteh.ecosystem.persistence.SponsoredPlacementRepository
 import com.kazemieh.rasteh.marketplace.api.dto.ProductResponse
 import com.kazemieh.rasteh.marketplace.api.dto.ShopResponse
 import com.kazemieh.rasteh.marketplace.api.mapper.ProductMapper
@@ -11,12 +12,15 @@ import com.kazemieh.rasteh.marketplace.persistence.ShopProductRepository
 import com.kazemieh.rasteh.marketplace.persistence.ShopRepository
 import com.kazemieh.rasteh.marketplace.persistence.entity.ShopEntity
 import com.kazemieh.rasteh.marketplace.persistence.entity.ShopProductEntity
+import com.kazemieh.rasteh.scorecard.domain.SellerTier
+import com.kazemieh.rasteh.scorecard.persistence.SellerHealthSnapshotRepository
 import jakarta.persistence.criteria.Predicate
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.OffsetDateTime
 
 /**
  * جست‌وجویِ فروشگاه/کالا با فیلترهایِ v2 (راسته، محل، دسته، وضعیت، قیمت، مرتب‌سازی).
@@ -26,6 +30,8 @@ import java.math.BigDecimal
 class SearchService(
     private val shopRepository: ShopRepository,
     private val productRepository: ShopProductRepository,
+    private val sellerHealthSnapshotRepository: SellerHealthSnapshotRepository? = null,
+    private val sponsoredPlacementRepository: SponsoredPlacementRepository? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -52,7 +58,14 @@ class SearchService(
             "newest" -> Sort.by(Sort.Direction.DESC, "id")
             else -> Sort.by(Sort.Direction.DESC, "rating")
         }
-        return shopRepository.findAll(spec, sortSpec).map(ShopMapper::toResponse)
+        val base = shopRepository.findAll(spec, sortSpec)
+        val ranked = if (sort.isNullOrBlank() || sort == "rating") {
+            val healthMap = loadHealthBoostMap(base.map { it.id })
+            base.sortedWith(compareByDescending<ShopEntity> { healthMap[it.id] ?: 0.0 }.thenByDescending { it.rating })
+        } else {
+            base
+        }
+        return ranked.map(ShopMapper::toResponse)
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +101,42 @@ class SearchService(
             "expensive" -> Sort.by(Sort.Direction.DESC, "price")
             else -> Sort.by(Sort.Direction.DESC, "id")
         }
-        return productRepository.findAll(spec, sortSpec).map(ProductMapper::toResponse)
+        val base = productRepository.findAll(spec, sortSpec)
+        val ranked = if (sort.isNullOrBlank() || sort == "relevance") {
+            val now = OffsetDateTime.now()
+            val sponsoredOfferIds = sponsoredPlacementRepository
+                ?.findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqual(now, now)
+                ?.map { it.offerId }
+                ?.toSet()
+                .orEmpty()
+            val healthMap = loadHealthBoostMap(base.mapNotNull { it.shop?.id }.distinct())
+            // Keep sponsored items clearly separated at the top (max 2) and boost organic items by seller health tier
+            val (sponsored, organic) = base.partition { it.id in sponsoredOfferIds }
+            val orderedOrganic = organic.sortedWith(
+                compareByDescending<ShopProductEntity> { healthMap[it.shop?.id] ?: 0.0 }.thenByDescending { it.id },
+            )
+            val orderedSponsored = sponsored.take(2)
+            val overflowSponsored = sponsored.drop(2)
+            orderedSponsored + orderedOrganic + overflowSponsored
+        } else {
+            base
+        }
+        return ranked.map(ProductMapper::toResponse)
+    }
+
+    private fun loadHealthBoostMap(shopIds: List<Long>): Map<Long, Double> {
+        val repo = sellerHealthSnapshotRepository ?: return emptyMap()
+        if (shopIds.isEmpty()) return emptyMap()
+        return runCatching {
+            repo.findAllById(shopIds).associate { snap ->
+                val boost = when (runCatching { SellerTier.valueOf(snap.tier) }.getOrNull()) {
+                    SellerTier.TOP_LOCAL -> 15.0
+                    SellerTier.TRUSTED -> 8.0
+                    SellerTier.STANDARD -> 0.0
+                    null -> 0.0
+                }
+                snap.shopLocationId to boost
+            }
+        }.getOrDefault(emptyMap())
     }
 }

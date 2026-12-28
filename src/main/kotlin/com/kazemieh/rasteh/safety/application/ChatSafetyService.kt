@@ -1,5 +1,8 @@
 package com.kazemieh.rasteh.safety.application
 
+import com.kazemieh.rasteh.platform.application.PlatformService
+import com.kazemieh.rasteh.platform.domain.ModerationQueueType
+import com.kazemieh.rasteh.platform.domain.ModerationSeverity
 import com.kazemieh.rasteh.safety.domain.*
 import com.kazemieh.rasteh.safety.persistence.*
 import com.kazemieh.rasteh.shared.error.ChatAccessDeniedException
@@ -35,6 +38,7 @@ class ChatSafetyService(
     @Value("\${app.escrow.partner-enabled:false}")
     private val partnerEscrowEnabled: Boolean = false,
     private val clock: Clock = Clock.systemUTC(),
+    private val platformService: PlatformService? = null,
 ) {
     private val revealWindows = ConcurrentHashMap<String, ArrayDeque<Instant>>()
 
@@ -95,6 +99,18 @@ class ChatSafetyService(
                         createdAt = now,
                     ),
                 )
+                if (finding.severity == SafetySeverity.HIGH) {
+                    platformService?.let { ps ->
+                        runCatching {
+                            ps.openModerationCase(
+                                queueType = ModerationQueueType.CHAT,
+                                targetId = "chat-conv:$conversationId:msg:${messageId ?: 0}",
+                                severity = ModerationSeverity.HIGH,
+                                auditNote = "Chat safety rule ${finding.ruleCode.name} triggered by user $senderUserId",
+                            )
+                        }
+                    }
+                }
             }
         }
         return result

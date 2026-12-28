@@ -1,9 +1,13 @@
 package com.kazemieh.rasteh.storefront.application
 
+import com.kazemieh.rasteh.marketplace.persistence.ShopProductRepository
+import com.kazemieh.rasteh.marketplace.persistence.ShopRepository
+import com.kazemieh.rasteh.marketplace.persistence.entity.ShopProductEntity
 import com.kazemieh.rasteh.storefront.domain.*
 import com.kazemieh.rasteh.storefront.persistence.*
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.OffsetDateTime
 
@@ -45,6 +49,8 @@ class StorefrontFeedService(
     private val portfolioRepository: ShopPortfolioRepository,
     private val collectionRepository: ShopCollectionRepository,
     private val clock: Clock = Clock.systemUTC(),
+    private val shopProductRepository: ShopProductRepository? = null,
+    private val shopRepository: ShopRepository? = null,
 ) {
     @Transactional
     fun createFeedConnection(
@@ -100,6 +106,8 @@ class StorefrontFeedService(
         val startedAt = OffsetDateTime.now(clock)
         val eval = FeedRowValidator.evaluateBatch(rows)
         val finishedAt = OffsetDateTime.now(clock)
+
+        syncValidRowsToOffers(shopLocationId, eval.validRows)
 
         val errorsJson = eval.errors.joinToString(prefix = "[", postfix = "]") { err ->
             val escapedSku = err.externalSku.replace("\"", "\\\"")
@@ -209,5 +217,32 @@ class StorefrontFeedService(
             portfolios = portfolioRepository.findAllByShopLocationIdOrderByCreatedAtDesc(shopLocationId),
             collections = collectionRepository.findAllByShopLocationIdOrderByIdAsc(shopLocationId),
         )
+    }
+
+    /**
+     * Synchronizes valid pushed feed rows into `shop_products` (legacy offers table) when wired.
+     * Matches existing items by case-insensitive product title inside the same shop.
+     */
+    private fun syncValidRowsToOffers(shopLocationId: Long, validRows: List<FeedPushRow>) {
+        if (validRows.isEmpty()) return
+        val productRepo = shopProductRepository ?: return
+        val shopRepo = shopRepository ?: return
+        val shop = shopRepo.findById(shopLocationId).orElse(null) ?: return
+        val existingByName = productRepo.findAllByShopIdOrderByIdDesc(shopLocationId)
+            .associateBy { it.name.trim().lowercase() }
+            .toMutableMap()
+
+        for (row in validRows) {
+            val normalizedName = row.title.trim().lowercase()
+            val target = existingByName[normalizedName] ?: ShopProductEntity(
+                shop = shop,
+                name = row.title.trim().take(180),
+            )
+            target.price = BigDecimal.valueOf(row.priceMinorUnits)
+            target.stock = row.stockCount
+            target.active = row.stockCount > 0
+            val saved = productRepo.save(target)
+            existingByName[normalizedName] = saved
+        }
     }
 }
