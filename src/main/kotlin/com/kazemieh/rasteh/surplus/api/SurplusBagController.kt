@@ -1,5 +1,7 @@
 package com.kazemieh.rasteh.surplus.api
 
+import com.kazemieh.rasteh.identity.authorization.Capability
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import com.kazemieh.rasteh.surplus.application.SurplusBagService
 import com.kazemieh.rasteh.surplus.domain.SurplusConditionType
@@ -28,18 +30,24 @@ data class ReserveSurplusBagRequest(val quantity: Int = 1)
 @RequestMapping("/api/v1/surplus-bags")
 class SurplusBagController(
     private val service: SurplusBagService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @GetMapping("/today")
     fun listToday(): List<SurplusLocalBagEntity> = service.listAvailableToday()
 
     @PostMapping
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
-    fun publish(@RequestBody req: PublishSurplusBagRequest): SurplusLocalBagEntity =
-        service.publishBag(
+    fun publish(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestBody req: PublishSurplusBagRequest,
+    ): SurplusLocalBagEntity {
+        ownershipGuard.assertCanManageShop(principal, req.shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.publishBag(
             req.shopLocationId, req.titleFa, req.conditionType, req.conditionDisclosureFa,
             req.originalValueMinorUnits, req.bagPriceMinorUnits, req.quantityTotal,
             req.pickupWindowStart, req.pickupWindowEnd,
         )
+    }
 
     @PostMapping("/{bagId}/reserve")
     fun reserve(

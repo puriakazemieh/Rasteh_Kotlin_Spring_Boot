@@ -1,5 +1,7 @@
 package com.kazemieh.rasteh.wholesale.api
 
+import com.kazemieh.rasteh.identity.authorization.Capability
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import com.kazemieh.rasteh.wholesale.application.WholesaleService
 import com.kazemieh.rasteh.wholesale.domain.ProformaLineInput
@@ -24,11 +26,18 @@ data class IssueProformaRequest(
 @RequestMapping("/api/v1/wholesale")
 class WholesaleController(
     private val service: WholesaleService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @PostMapping("/offers/{offerId}/tiers")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
-    fun saveTiers(@PathVariable offerId: Long, @RequestBody req: SaveWholesaleTiersRequest): List<WholesalePriceTierEntity> =
-        service.saveTiers(offerId, req.shopLocationId, req.tiers)
+    fun saveTiers(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable offerId: Long,
+        @RequestBody req: SaveWholesaleTiersRequest,
+    ): List<WholesalePriceTierEntity> {
+        ownershipGuard.assertCanManageProductShop(principal, offerId, req.shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.saveTiers(offerId, req.shopLocationId, req.tiers)
+    }
 
     @GetMapping("/offers/{offerId}/tiers")
     fun listTiers(@PathVariable offerId: Long): List<WholesalePriceTierEntity> =

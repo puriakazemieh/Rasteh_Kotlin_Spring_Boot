@@ -5,6 +5,8 @@ import com.kazemieh.rasteh.ecosystem.domain.PlacementType
 import com.kazemieh.rasteh.ecosystem.persistence.LocalFlashDealEntity
 import com.kazemieh.rasteh.ecosystem.persistence.PartnerInstallationEntity
 import com.kazemieh.rasteh.ecosystem.persistence.SponsoredPlacementEntity
+import com.kazemieh.rasteh.identity.authorization.Capability
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -42,6 +44,7 @@ data class InstallPartnerPluginRequest(
 @RequestMapping("/api/v1")
 class EcosystemPromotionController(
     private val service: EcosystemPromotionService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @GetMapping("/flash-deals/today")
     fun listTodayFlashDeals(): List<LocalFlashDealEntity> =
@@ -50,10 +53,12 @@ class EcosystemPromotionController(
     @PostMapping("/shops/{shopLocationId}/sponsored-placements")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createPlacement(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateSponsoredPlacementRequest,
-    ): SponsoredPlacementEntity =
-        service.createSponsoredPlacement(
+    ): SponsoredPlacementEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.createSponsoredPlacement(
             shopLocationId = shopLocationId,
             offerId = req.offerId,
             shopVerified = req.shopVerified,
@@ -63,19 +68,27 @@ class EcosystemPromotionController(
             startsAt = req.startsAt,
             endsAt = req.endsAt,
         )
+    }
 
     @GetMapping("/shops/{shopLocationId}/sponsored-placements")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
-    fun listPlacements(@PathVariable shopLocationId: Long): List<SponsoredPlacementEntity> =
-        service.listShopPlacements(shopLocationId)
+    fun listPlacements(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable shopLocationId: Long,
+    ): List<SponsoredPlacementEntity> {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_VIEW_INTERNAL)
+        return service.listShopPlacements(shopLocationId)
+    }
 
     @PostMapping("/shops/{shopLocationId}/flash-deals")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createFlashDeal(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateLocalFlashDealRequest,
-    ): LocalFlashDealEntity =
-        service.createLocalFlashDeal(
+    ): LocalFlashDealEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.createLocalFlashDeal(
             shopLocationId = shopLocationId,
             offerId = req.offerId,
             shopVerified = req.shopVerified,
@@ -87,6 +100,7 @@ class EcosystemPromotionController(
             startsAt = req.startsAt,
             endsAt = req.endsAt,
         )
+    }
 
     @PostMapping("/shops/{shopLocationId}/plugins/install")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
@@ -94,24 +108,34 @@ class EcosystemPromotionController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: InstallPartnerPluginRequest,
-    ): PartnerInstallationEntity =
-        service.installPartner(
+    ): PartnerInstallationEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_MEMBERSHIP_MANAGE)
+        return service.installPartner(
             partnerId = req.partnerId,
             shopLocationId = shopLocationId,
             requestedScopes = req.requestedScopes,
             consentedByUserId = principal.id,
         )
+    }
 
     @DeleteMapping("/shops/{shopLocationId}/plugins/{installationId}")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun revokePlugin(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @PathVariable installationId: Long,
-    ): PartnerInstallationEntity =
-        service.revokeInstallation(installationId)
+    ): PartnerInstallationEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_MEMBERSHIP_MANAGE)
+        return service.revokeInstallation(installationId, expectedShopLocationId = shopLocationId)
+    }
 
     @GetMapping("/shops/{shopLocationId}/plugins")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
-    fun listPlugins(@PathVariable shopLocationId: Long): List<PartnerInstallationEntity> =
-        service.listActiveInstallations(shopLocationId)
+    fun listPlugins(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable shopLocationId: Long,
+    ): List<PartnerInstallationEntity> {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_MEMBERSHIP_MANAGE)
+        return service.listActiveInstallations(shopLocationId)
+    }
 }

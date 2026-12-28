@@ -5,6 +5,8 @@ import com.kazemieh.rasteh.basket.domain.*
 import com.kazemieh.rasteh.basket.persistence.CategorySpecDefinitionEntity
 import com.kazemieh.rasteh.basket.persistence.OfferSpecValueEntity
 import com.kazemieh.rasteh.basket.persistence.ShoppingListEntity
+import com.kazemieh.rasteh.identity.authorization.Capability
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -43,6 +45,7 @@ data class SetOfferSpecRequest(
 @RequestMapping("/api/v1")
 class BasketOptimizerController(
     private val service: BasketOptimizerService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @GetMapping("/categories/{categoryId}/specs")
     fun listCategorySpecs(@PathVariable categoryId: Long): List<CategorySpecDefinitionEntity> =
@@ -59,10 +62,13 @@ class BasketOptimizerController(
     @PostMapping("/offers/{offerId}/specs")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun setOfferSpec(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable offerId: Long,
         @RequestBody req: SetOfferSpecRequest,
-    ): OfferSpecValueEntity =
-        service.setOfferSpec(offerId, req.specKey, req.numericValue, req.textValue)
+    ): OfferSpecValueEntity {
+        ownershipGuard.assertCanManageOfferProduct(principal, offerId, Capability.SHOP_CATALOG_WRITE)
+        return service.setOfferSpec(offerId, req.specKey, req.numericValue, req.textValue)
+    }
 
     @PostMapping("/offers/filter-specs")
     fun filterOffers(@RequestBody req: FilterOffersBySpecsRequest): List<Long> =

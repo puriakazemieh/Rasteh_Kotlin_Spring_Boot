@@ -158,6 +158,12 @@ class LocalLogisticsService(
         )
     }
 
+    @Transactional(readOnly = true)
+    fun getShipmentShopLocationId(shipmentId: Long): Long =
+        shipmentRepository.findById(shipmentId)
+            .orElseThrow { NoSuchElementException("Shipment $shipmentId not found") }
+            .shopLocationId
+
     @Transactional
     fun verifyPodAndDeliver(shipmentId: Long, rawPodCode: String): FulfillmentShipmentEntity {
         val shipment = shipmentRepository.findById(shipmentId)

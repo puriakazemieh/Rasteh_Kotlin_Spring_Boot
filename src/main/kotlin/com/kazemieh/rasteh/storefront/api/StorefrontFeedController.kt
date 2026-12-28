@@ -1,5 +1,8 @@
 package com.kazemieh.rasteh.storefront.api
 
+import com.kazemieh.rasteh.identity.authorization.Capability
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
+import com.kazemieh.rasteh.shared.security.UserPrincipal
 import com.kazemieh.rasteh.storefront.application.FeedConnectionCreatedResponse
 import com.kazemieh.rasteh.storefront.application.FeedPushReport
 import com.kazemieh.rasteh.storefront.application.PublicStorefrontResponse
@@ -11,6 +14,7 @@ import com.kazemieh.rasteh.storefront.persistence.ShopCollectionEntity
 import com.kazemieh.rasteh.storefront.persistence.ShopPortfolioEntity
 import com.kazemieh.rasteh.storefront.persistence.ShopStoryProfileEntity
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
 data class CreateFeedConnectionRequest(
@@ -43,14 +47,18 @@ data class CreateCollectionRequest(
 @RequestMapping("/api/v1/shops/{shopLocationId}")
 class StorefrontFeedController(
     private val service: StorefrontFeedService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @PostMapping("/feed-connections")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createFeedConnection(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateFeedConnectionRequest,
-    ): FeedConnectionCreatedResponse =
-        service.createFeedConnection(shopLocationId, req.feedType, req.endpointUrl, req.syncIntervalMinutes)
+    ): FeedConnectionCreatedResponse {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.createFeedConnection(shopLocationId, req.feedType, req.endpointUrl, req.syncIntervalMinutes)
+    }
 
     @PostMapping("/feed-push")
     fun pushFeedBatch(
@@ -62,32 +70,46 @@ class StorefrontFeedController(
 
     @GetMapping("/feed-runs")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
-    fun listSyncRuns(@PathVariable shopLocationId: Long): List<MerchantFeedSyncRunEntity> =
-        service.listSyncRuns(shopLocationId)
+    fun listSyncRuns(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable shopLocationId: Long,
+    ): List<MerchantFeedSyncRunEntity> {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_VIEW_INTERNAL)
+        return service.listSyncRuns(shopLocationId)
+    }
 
     @PutMapping("/storefront/story")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun upsertStory(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: UpsertShopStoryRequest,
-    ): ShopStoryProfileEntity =
-        service.upsertShopStory(shopLocationId, req.tagline, req.storyMarkdown)
+    ): ShopStoryProfileEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.upsertShopStory(shopLocationId, req.tagline, req.storyMarkdown)
+    }
 
     @PostMapping("/storefront/portfolios")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun addPortfolio(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreatePortfolioRequest,
-    ): ShopPortfolioEntity =
-        service.addPortfolio(shopLocationId, req.title, req.description, req.mediaIntentId)
+    ): ShopPortfolioEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.addPortfolio(shopLocationId, req.title, req.description, req.mediaIntentId)
+    }
 
     @PostMapping("/storefront/collections")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun createCollection(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: CreateCollectionRequest,
-    ): ShopCollectionEntity =
-        service.createCollection(shopLocationId, req.title, req.offerIds)
+    ): ShopCollectionEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_CATALOG_WRITE)
+        return service.createCollection(shopLocationId, req.title, req.offerIds)
+    }
 
     @GetMapping("/storefront")
     fun getPublicStorefront(@PathVariable shopLocationId: Long): PublicStorefrontResponse =

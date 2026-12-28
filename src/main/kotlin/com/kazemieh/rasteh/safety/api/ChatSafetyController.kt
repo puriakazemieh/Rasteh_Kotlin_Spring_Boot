@@ -1,5 +1,6 @@
 package com.kazemieh.rasteh.safety.api
 
+import com.kazemieh.rasteh.identity.authorization.Capability
 import com.kazemieh.rasteh.safety.application.ChatSafetyService
 import com.kazemieh.rasteh.safety.application.PhoneRevealDecision
 import com.kazemieh.rasteh.safety.domain.ChatSafetyScanResult
@@ -7,6 +8,7 @@ import com.kazemieh.rasteh.safety.domain.SafeDealStatus
 import com.kazemieh.rasteh.safety.persistence.ChatUserBlockEntity
 import com.kazemieh.rasteh.safety.persistence.SafeDealIntentEntity
 import com.kazemieh.rasteh.safety.persistence.ShopContactPrivacyEntity
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -48,6 +50,7 @@ data class TransitionSafeDealRequest(
 @RequestMapping("/api/v1")
 class ChatSafetyController(
     private val service: ChatSafetyService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @PostMapping("/chat/safety/scan")
     fun scanMessage(
@@ -83,10 +86,12 @@ class ChatSafetyController(
     @PutMapping("/shops/{shopLocationId}/contact-privacy")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun updateContactPrivacy(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable shopLocationId: Long,
         @RequestBody req: UpdateContactPrivacyRequest,
-    ): ShopContactPrivacyEntity =
-        service.updateContactPrivacy(
+    ): ShopContactPrivacyEntity {
+        ownershipGuard.assertCanManageShop(principal, shopLocationId, Capability.SHOP_SUPPORT)
+        return service.updateContactPrivacy(
             shopLocationId = shopLocationId,
             revealPhoneEnabled = req.revealPhoneEnabled,
             hideOutsideBusinessHours = req.hideOutsideBusinessHours,
@@ -94,6 +99,7 @@ class ChatSafetyController(
             businessEndHour = req.businessEndHour,
             maxRevealsPerHour = req.maxRevealsPerHour,
         )
+    }
 
     @PostMapping("/shops/{shopLocationId}/phone-reveal")
     fun requestPhoneReveal(

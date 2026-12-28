@@ -3,6 +3,7 @@ package com.kazemieh.rasteh.ecosystem.application
 import com.kazemieh.rasteh.ecosystem.domain.*
 import com.kazemieh.rasteh.ecosystem.persistence.*
 import com.kazemieh.rasteh.pricing.persistence.OfferPriceHistoryRepository
+import com.kazemieh.rasteh.shared.error.ShopAccessDeniedException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -200,9 +201,15 @@ class EcosystemPromotionService(
     }
 
     @Transactional
-    fun revokeInstallation(installationId: Long): PartnerInstallationEntity {
+    fun revokeInstallation(
+        installationId: Long,
+        expectedShopLocationId: Long? = null,
+    ): PartnerInstallationEntity {
         val installation = installationRepository.findById(installationId)
             .orElseThrow { NoSuchElementException("Installation $installationId not found") }
+        if (expectedShopLocationId != null && installation.shopLocationId != expectedShopLocationId) {
+            throw ShopAccessDeniedException(installation.shopLocationId)
+        }
         val now = OffsetDateTime.now(clock)
         installation.revokedAt = now
         val saved = installationRepository.save(installation)

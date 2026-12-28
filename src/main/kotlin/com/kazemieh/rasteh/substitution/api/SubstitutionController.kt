@@ -1,5 +1,7 @@
 package com.kazemieh.rasteh.substitution.api
 
+import com.kazemieh.rasteh.identity.authorization.Capability
+import com.kazemieh.rasteh.shared.security.ShopOwnershipGuard
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import com.kazemieh.rasteh.substitution.application.SubstitutionService
 import com.kazemieh.rasteh.substitution.domain.SubstitutionPolicy
@@ -26,6 +28,7 @@ data class DecideSubstitutionRequest(val approve: Boolean)
 @RequestMapping("/api/v1")
 class SubstitutionController(
     private val service: SubstitutionService,
+    private val ownershipGuard: ShopOwnershipGuard,
 ) {
     @PutMapping("/orders/{orderId}/substitution-preference")
     fun setPreference(
@@ -38,10 +41,12 @@ class SubstitutionController(
     @PostMapping("/orders/{orderId}/substitutions")
     @PreAuthorize("hasAnyRole('VENDOR','ADMIN','SUPERADMIN')")
     fun propose(
+        @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable orderId: Long,
         @RequestBody req: ProposeSubstitutionRequest,
-    ): SubstitutionProposalEntity =
-        service.proposeSubstitution(
+    ): SubstitutionProposalEntity {
+        ownershipGuard.assertCanManageOrderShop(principal, orderId, req.shopLocationId, Capability.SHOP_ORDER_OPERATE)
+        return service.proposeSubstitution(
             orderId = orderId,
             shopLocationId = req.shopLocationId,
             originalOfferId = req.originalOfferId,
@@ -51,6 +56,7 @@ class SubstitutionController(
             proposedPriceMinorUnits = req.proposedPriceMinorUnits,
             expiresAt = req.expiresAt,
         )
+    }
 
     @PostMapping("/substitutions/{proposalId}/decide")
     fun decide(
