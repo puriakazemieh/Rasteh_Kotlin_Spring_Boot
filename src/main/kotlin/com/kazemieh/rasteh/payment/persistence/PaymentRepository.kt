@@ -12,6 +12,16 @@ import java.time.OffsetDateTime
 interface PaymentRepository : JpaRepository<PaymentEntity, Long> {
     fun findByAuthority(authority: String): PaymentEntity?
 
+    @Query("""select p.orderId as orderId, p.userId as userId from PaymentEntity p
+        where p.authority = :authority and exists
+            (select o.id from OrderEntity o where o.id = p.orderId and o.checkoutKey is not null)""")
+    fun quotedOrderByAuthority(authority: String): QuotedPaymentOrder?
+
+    interface QuotedPaymentOrder {
+        val orderId: Long
+        val userId: Long
+    }
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM PaymentEntity p WHERE p.userId = :userId AND p.idempotencyKey = :idempotencyKey")
     fun findByUserIdAndIdempotencyKeyForUpdate(

@@ -2,7 +2,8 @@ package com.kazemieh.rasteh.marketplace.api
 
 import com.kazemieh.rasteh.marketplace.api.dto.ResolveReportRequest
 import com.kazemieh.rasteh.marketplace.application.ReportService
-import org.springframework.http.ResponseEntity
+import com.kazemieh.rasteh.shared.security.UserPrincipal
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
@@ -14,9 +15,11 @@ class AdminReportController(private val service: ReportService) {
     @GetMapping
     fun list(@RequestParam(required = false) status: String?) = service.listAll(status)
 
+    @GetMapping("/{id}")
+    fun detail(@PathVariable id: Long) = service.detail(id)
+
     @PostMapping("/{id}/resolve")
-    fun resolve(@PathVariable id: Long, @RequestBody req: ResolveReportRequest): ResponseEntity<Any> {
-        val res = service.resolve(id, req.status) ?: return ResponseEntity.notFound().build()
-        return ResponseEntity.ok(res)
-    }
+    fun resolve(@PathVariable id: Long, @AuthenticationPrincipal actor: UserPrincipal,
+        @RequestBody req: ResolveReportRequest,
+    ) = service.resolve(id, actor.id, req)
 }

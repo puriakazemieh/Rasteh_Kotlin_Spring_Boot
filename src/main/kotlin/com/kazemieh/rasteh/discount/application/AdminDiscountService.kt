@@ -28,7 +28,6 @@ class AdminDiscountService(
 
     @Transactional
     fun createDiscount(request: CreateDiscountRequest): DiscountResponse {
-// ... existing createDiscount ...
         val discount = DiscountEntity(
             code = request.code,
             type = request.type,
@@ -38,7 +37,8 @@ class AdminDiscountService(
             startDate = request.startDate,
             endDate = request.endDate,
             usageLimit = request.usageLimit,
-            isActive = request.isActive
+            isActive = request.isActive,
+            discoverable = request.discoverable
         )
         val saved = discountRepository.save(discount)
         return toDiscountResponse(saved)
@@ -57,6 +57,7 @@ class AdminDiscountService(
         request.startDate?.let { discount.startDate = it }
         request.endDate?.let { discount.endDate = it }
         request.usageLimit?.let { discount.usageLimit = it }
+        request.discoverable?.let { discount.discoverable = it }
         request.isActive?.let { discount.isActive = it }
 
         val updated = discountRepository.save(discount)
@@ -83,7 +84,8 @@ class AdminDiscountService(
             endDate = entity.endDate,
             usageLimit = entity.usageLimit,
             usageCount = entity.usageCount,
-            isActive = entity.isActive
+            isActive = entity.isActive,
+            discoverable = entity.discoverable
         )
     }
 }

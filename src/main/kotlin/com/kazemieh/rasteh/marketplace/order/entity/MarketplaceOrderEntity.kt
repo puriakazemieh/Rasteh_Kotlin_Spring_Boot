@@ -36,6 +36,9 @@ class MarketplaceOrderEntity(
     @OneToMany(mappedBy = "order", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
     var items: MutableList<MarketplaceOrderItemEntity> = mutableListOf(),
 
+    @Column(name = "completed_at")
+    var completedAt: OffsetDateTime? = null,
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,

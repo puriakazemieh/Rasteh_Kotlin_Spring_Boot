@@ -26,6 +26,7 @@ data class LocalFeedItem(
     val priceMinorUnits: Long?,
     val currency: String = "IRR",
     val availableQuantity: Int,
+    val distanceMeters: Int? = null,
 )
 
 @Service
@@ -34,6 +35,7 @@ class DiscoveryFeedService(
     private val searchQueryRepository: SearchQueryRepository,
     private val platformService: PlatformService,
     private val clock: Clock = Clock.systemUTC(),
+    private val users: com.kazemieh.rasteh.identity.persistence.UserRepository? = null,
 ) {
     @Transactional
     fun saveSearch(
@@ -43,10 +45,21 @@ class DiscoveryFeedService(
         clusterId: UUID?,
         maxPriceMinorUnits: Long?,
         notifyEnabled: Boolean = true,
+        minPriceMinorUnits: Long? = null,
+        categoryId: Long? = null,
+        sort: String? = null,
+        freshOnly: Boolean = false,
+        filterVersion: Int = 0,
+        condition: String? = null,
+        neighborhoodIds: List<UUID> = emptyList(),
     ): SavedSearchEntity {
         val cleaned = queryRaw.trim()
         require(cleaned.isNotEmpty()) { "query must not be blank" }
-        require(maxPriceMinorUnits == null || maxPriceMinorUnits > 0L) { "maxPriceMinorUnits must be positive" }
+        require(maxPriceMinorUnits == null || maxPriceMinorUnits >= 0L) { "maxPriceMinorUnits must not be negative" }
+        require(minPriceMinorUnits == null || (minPriceMinorUnits >= 0 && (maxPriceMinorUnits == null || minPriceMinorUnits <= maxPriceMinorUnits))) { "Invalid minimum price" }
+        require(filterVersion in 0..1 && sort in setOf(null, "newest", "cheapest", "expensive")) { "Invalid saved filters" }
+        require(condition in setOf(null, "NEW", "USED", "REFURBISHED") && neighborhoodIds.size <= 20) { "Invalid saved selection" }
+        users?.lockAccount(userId)
         require(savedSearchRepository.countByUserId(userId) < SavedSearchPolicy.MAX_SAVED_SEARCHES_PER_USER) {
             "Maximum saved searches limit (${SavedSearchPolicy.MAX_SAVED_SEARCHES_PER_USER}) reached"
         }
@@ -59,6 +72,13 @@ class DiscoveryFeedService(
                 clusterId = clusterId,
                 maxPriceMinorUnits = maxPriceMinorUnits,
                 notifyEnabled = notifyEnabled,
+                minPriceMinorUnits = minPriceMinorUnits,
+                categoryId = categoryId,
+                sort = sort,
+                freshOnly = freshOnly,
+                filterVersion = filterVersion,
+                condition = condition,
+                neighborhoodIds = neighborhoodIds.distinct(),
             ),
         )
     }

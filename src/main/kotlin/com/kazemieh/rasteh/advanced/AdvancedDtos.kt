@@ -20,4 +20,5 @@ data class VendorAnalyticsResponse(
     val pendingOffers: Int,
     val reviewsCount: Int,
     val rating: java.math.BigDecimal,
+    val week: List<ShopDay> = emptyList(),
 )

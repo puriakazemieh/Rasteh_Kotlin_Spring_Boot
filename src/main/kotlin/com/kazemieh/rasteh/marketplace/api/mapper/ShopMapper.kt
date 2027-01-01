@@ -4,7 +4,11 @@ import com.kazemieh.rasteh.marketplace.api.dto.ShopResponse
 import com.kazemieh.rasteh.marketplace.persistence.entity.ShopEntity
 
 object ShopMapper {
-    fun toResponse(s: ShopEntity) = ShopResponse(
+    fun toResponse(s: ShopEntity) = toResponse(s, includeReview = false)
+
+    fun toAdminResponse(s: ShopEntity) = toResponse(s, includeReview = true)
+
+    private fun toResponse(s: ShopEntity, includeReview: Boolean) = ShopResponse(
         id = s.id,
         locationId = s.location?.id,
         locationName = s.location?.name,
@@ -34,5 +38,9 @@ object ShopMapper {
         status = s.status.name,
         createdAt = s.createdAt,
         approvedAt = s.approvedAt,
+        rejectionReason = s.rejectionReason.takeIf { includeReview },
+        reviewedByUserId = s.reviewedByUserId.takeIf { includeReview },
+        reviewedAt = s.reviewedAt.takeIf { includeReview },
+        reviewRevision = s.reviewRevision.takeIf { includeReview },
     )
 }

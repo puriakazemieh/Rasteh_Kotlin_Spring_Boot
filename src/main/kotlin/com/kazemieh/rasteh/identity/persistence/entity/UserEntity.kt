@@ -55,6 +55,18 @@ class UserEntity(
     @Column(name = "otp_expiry")
     var otpExpiry: OffsetDateTime? = null,
 
+    @Column(name = "login_otp_code", length = 6)
+    var loginOtpCode: String? = null,
+
+    @Column(name = "login_otp_phone")
+    var loginOtpPhone: String? = null,
+
+    @Column(name = "login_otp_expires_at")
+    var loginOtpExpiresAt: OffsetDateTime? = null,
+
+    @Column(name = "login_otp_resend_at")
+    var loginOtpResendAt: OffsetDateTime? = null,
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,

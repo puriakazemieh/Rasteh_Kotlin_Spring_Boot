@@ -12,7 +12,14 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository
+import org.springframework.security.web.csrf.CsrfToken
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
+import org.springframework.security.web.csrf.CsrfTokenRequestHandler
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler
+import java.util.function.Supplier
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -74,6 +81,7 @@ class SecurityConfig(
 
             .csrf {
                 it.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                it.csrfTokenRequestHandler(WebCsrfRequestHandler())
                 it.requireCsrfProtectionMatcher(webCookieUnsafeRequestMatcher())
             }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
@@ -84,6 +92,12 @@ class SecurityConfig(
             }
             .authorizeHttpRequests {
                 it.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                it.requestMatchers("/api/auth/sessions", "/api/auth/sessions/**", "/api/auth/logout-all").authenticated()
+                it.requestMatchers(HttpMethod.POST,
+                    "/api/auth/register", "/api/auth/login", "/api/auth/send-login-otp",
+                    "/api/auth/login-with-otp", "/api/auth/refresh", "/api/auth/logout",
+                    "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/reset-password-with-otp",
+                ).permitAll()
                 it.requestMatchers("/web/auth/**").permitAll()
                 // مسیرهای مدیریتی هرگز صرفاً با داشتن یک توکن کاربر قابل دسترسی نیستند.
                 // annotationهای متد، محدودیت‌های دقیق‌تر هر endpoint را اعمال می‌کنند.
@@ -145,6 +159,7 @@ class SecurityConfig(
                     "/api/v1/local-services/specialists",
                     "/api/v1/shops/*/directory",
                     "/api/v1/feed/local",
+                    "/api/v1/market-reference/**",
                     "/api/v1/search/**",
                     "/p/**",
                     "/robots.txt",
@@ -158,12 +173,6 @@ class SecurityConfig(
                     "/api/colors/**",
                     "/api/stories/**",
                     "/api/blogs/**",
-                    "/api/auth/register",
-                    "/api/auth/login",
-                    "/api/auth/refresh",
-                    "/api/auth/logout",
-                    "/api/auth/forgot-password",
-                    "/api/auth/reset-password",
                     "/api/swagger-ui.html",
                     "/api/swagger-ui/**",
                     "/api/v3/api-docs/**",
@@ -187,4 +196,17 @@ class SecurityConfig(
                     it.name == webSessionProperties.refreshCookieName
             } == true
     }
+}
+
+private class WebCsrfRequestHandler : CsrfTokenRequestHandler {
+    private val masked = XorCsrfTokenRequestAttributeHandler()
+    private val header = CsrfTokenRequestAttributeHandler()
+
+    override fun handle(request: HttpServletRequest, response: HttpServletResponse, token: Supplier<CsrfToken>) {
+        masked.handle(request, response, token)
+    }
+
+    override fun resolveCsrfTokenValue(request: HttpServletRequest, token: CsrfToken): String? =
+        if (request.getHeader(token.headerName) != null) header.resolveCsrfTokenValue(request, token)
+        else masked.resolveCsrfTokenValue(request, token)
 }

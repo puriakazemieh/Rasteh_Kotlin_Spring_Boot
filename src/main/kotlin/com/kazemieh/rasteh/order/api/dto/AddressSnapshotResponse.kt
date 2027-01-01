@@ -9,4 +9,6 @@ data class AddressSnapshotResponse(
     val addressLine1: String,
     val addressLine2: String?,
     val postalCode: String?,
+    val delivery: String? = null,
+    val pickupDestination: String? = null,
 )

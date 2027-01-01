@@ -20,6 +20,15 @@ class SavedSearchEntity(
     @Column(name = "city_id") var cityId: Long? = null,
     @Column(name = "cluster_id") var clusterId: UUID? = null,
     @Column(name = "max_price_minor_units") var maxPriceMinorUnits: Long? = null,
+    @Column(name = "min_price_minor_units") var minPriceMinorUnits: Long? = null,
+    @Column(name = "category_id") var categoryId: Long? = null,
+    @Column(name = "sort_key") var sort: String? = null,
+    @Column(name = "fresh_only", nullable = false) var freshOnly: Boolean = false,
+    @Column(name = "condition_key", length = 20) var condition: String? = null,
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "neighborhood_ids", nullable = false, columnDefinition = "jsonb")
+    var neighborhoodIds: List<UUID> = emptyList(),
+    @Column(name = "filter_version", nullable = false) var filterVersion: Int = 0,
     @Column(name = "notify_enabled", nullable = false) var notifyEnabled: Boolean = true,
     @Column(name = "last_notified_at") var lastNotifiedAt: OffsetDateTime? = null,
     @CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false) var createdAt: OffsetDateTime? = null,

@@ -32,6 +32,7 @@ class SearchService(
     private val productRepository: ShopProductRepository,
     private val sellerHealthSnapshotRepository: SellerHealthSnapshotRepository? = null,
     private val sponsoredPlacementRepository: SponsoredPlacementRepository? = null,
+    private val jdbc: org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -77,8 +78,19 @@ class SearchService(
         minPrice: Long?,
         maxPrice: Long?,
         sort: String?,
+        cityId: Long? = null,
+        categoryId: Long? = null,
+        freshOnly: Boolean = false,
+        neighborhoodIds: List<java.util.UUID> = emptyList(),
     ): List<ProductResponse> {
-        val spec = Specification<ShopProductEntity> { root, _, cb ->
+        if (neighborhoodIds.size > 20) throw com.kazemieh.rasteh.shared.error.BadRequestException(
+            "Too many neighborhoods", "MARKET_REFERENCE_INVALID",
+        )
+        val clusters = if (neighborhoodIds.isEmpty()) emptyList() else jdbc?.queryForList(
+            "select id from geo_clusters where neighborhood_id in (:ids)", mapOf("ids" to neighborhoodIds), java.util.UUID::class.java,
+        ).orEmpty()
+        if (neighborhoodIds.isNotEmpty() && clusters.isEmpty()) return emptyList()
+        val spec = Specification<ShopProductEntity> { root, criteria, cb ->
             val predicates = mutableListOf<Predicate>()
             predicates += cb.isTrue(root.get("active"))
             predicates += cb.equal(root.get<ShopEntity>("shop").get<ShopStatus>("status"), ShopStatus.APPROVED)
@@ -87,6 +99,27 @@ class SearchService(
             }
             shopId?.let { predicates += cb.equal(root.get<ShopEntity>("shop").get<Long>("id"), it) }
             locationId?.let { predicates += cb.equal(root.get<ShopEntity>("shop").get<Any>("location").get<Long>("id"), it) }
+            cityId?.let { predicates += cb.equal(root.get<ShopEntity>("shop").get<Any>("location").get<Any>("city").get<Long>("id"), it) }
+            categoryId?.let { predicates += cb.equal(root.get<ShopEntity>("shop").get<Any>("rasteh").get<Long>("id"), it) }
+            if (clusters.isNotEmpty() && criteria != null) {
+                val matched = criteria.subquery(Long::class.javaObjectType)
+                val seller = matched.from(com.kazemieh.rasteh.canonical.persistence.entity.ShopLocationEntity::class.java)
+                matched.select(seller.get("externalShopId")).where(
+                    cb.equal(seller.get<Long>("externalShopId"), root.get<ShopEntity>("shop").get<Long>("id")),
+                    seller.get<java.util.UUID>("clusterId").`in`(clusters),
+                )
+                predicates += cb.exists(matched)
+            }
+            if (freshOnly && criteria != null) {
+                val matches = criteria.subquery(Long::class.javaObjectType)
+                val offer = matches.from(com.kazemieh.rasteh.canonical.persistence.entity.ShopOfferEntity::class.java)
+                matches.select(offer.get("externalShopProductId")).where(
+                    cb.equal(offer.get<Long>("externalShopProductId"), root.get<Long>("id")),
+                    cb.isTrue(offer.get("active")),
+                    cb.isFalse(offer.get("stale")),
+                )
+                predicates += cb.exists(matches)
+            }
             condition?.let {
                 runCatching { ProductCondition.valueOf(it) }.getOrNull()?.let { c ->
                     predicates += cb.equal(root.get<ProductCondition>("condition"), c)

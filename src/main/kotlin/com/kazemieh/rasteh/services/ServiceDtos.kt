@@ -19,6 +19,11 @@ data class AppointmentResponse(
 // Gift card
 data class CreateGiftCardRequest(
     @field:NotNull @field:Positive val amount: BigDecimal,
+    val key: java.util.UUID,
+    val recipientName: String? = null,
+    val recipientPhone: String? = null,
+    val note: String? = null,
+    val sendSms: Boolean = false,
 )
 data class RedeemGiftCardRequest(
     @field:NotNull val code: String,
@@ -26,6 +31,9 @@ data class RedeemGiftCardRequest(
 data class GiftCardResponse(
     val id: Long, val code: String, val initialAmount: BigDecimal, val balance: BigDecimal,
     val ownerUserId: Long?, val createdAt: OffsetDateTime?,
+    val chargedAmount: BigDecimal? = null, val debitId: Long? = null,
+    val smsStatus: String = "NOT_REQUESTED", val redeemed: Boolean = false,
+    val walletCreditedAmount: BigDecimal? = null,
 )
 
 // Return

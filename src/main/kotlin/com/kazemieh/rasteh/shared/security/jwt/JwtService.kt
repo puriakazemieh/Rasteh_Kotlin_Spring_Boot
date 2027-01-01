@@ -13,7 +13,7 @@ class JwtService(private val props: JwtProperties) {
 
     private val key = Keys.hmacShaKeyFor(props.secretKey.toByteArray(StandardCharsets.UTF_8))
 
-    fun generateAccessToken(userId: Long, email: String, role: String): String {
+    fun generateAccessToken(userId: Long, email: String, role: String, sessionId: UUID? = null): String {
         val now = Instant.now()
         val exp = now.plusSeconds(props.accessTtlMinutes * 60)
 
@@ -23,6 +23,7 @@ class JwtService(private val props: JwtProperties) {
             .claim("uid", userId)
             .claim("role", role)
             .claim("typ", "access")
+            .claim("sid", sessionId?.toString())
             .issuedAt(Date.from(now))
             .expiration(Date.from(exp))
             .signWith(key)

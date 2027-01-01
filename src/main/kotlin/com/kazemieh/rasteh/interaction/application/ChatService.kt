@@ -1,6 +1,10 @@
 package com.kazemieh.rasteh.interaction.application
 
 import com.kazemieh.rasteh.identity.application.exception.UserNotFoundException
+import com.kazemieh.rasteh.identity.authorization.AuthorizationCatalog
+import com.kazemieh.rasteh.identity.membership.persistence.ShopMembershipRepository
+import com.kazemieh.rasteh.identity.membership.persistence.entity.MembershipStatus
+import com.kazemieh.rasteh.identity.authorization.Capability
 import com.kazemieh.rasteh.identity.persistence.UserRepository
 import com.kazemieh.rasteh.interaction.api.dto.ConversationResponse
 import com.kazemieh.rasteh.interaction.api.dto.MessageResponse
@@ -38,6 +42,7 @@ class ChatService(
     private val chatSafetyService: ChatSafetyService? = null,
     private val products: ShopProductRepository? = null,
     private val jdbc: JdbcTemplate? = null,
+    private val shopMemberships: ShopMembershipRepository? = null,
 ) {
     companion object {
         const val MAX_PAGE_SIZE = 50
@@ -133,14 +138,7 @@ class ChatService(
         require(trimmed.isNotEmpty() || photo != null) { "Message must have text or a photo" }
         require(photo == null || requestId != null) { "Photo messages require a request ID" }
         require(trimmed.length <= MAX_MESSAGE_LENGTH) { "Message exceeds maximum length of $MAX_MESSAGE_LENGTH characters" }
-        val otherUserId = if (conversation.customer?.id == userId) {
-            conversation.shop?.owner?.id
-        } else {
-            conversation.customer?.id
-        }
-        if (otherUserId != null && (!isAdmin || photo != null)) {
-            chatSafetyService?.assertNotBlocked(userId, otherUserId)
-        }
+        if (!isAdmin || photo != null) assertConversationNotBlocked(userId, conversation)
         enforceRateLimit(userId)
 
         val jpeg = listingPhoto(photo)
@@ -175,8 +173,7 @@ class ChatService(
     @Transactional(readOnly = true)
     fun photo(userId: Long, conversationId: Long, messageId: Long): Map<String, String> {
         val conversation = requireParticipant(conversationId, userId, isAdmin = false)
-        val other = if (conversation.customer?.id == userId) conversation.shop?.owner?.id else conversation.customer?.id
-        if (other != null) chatSafetyService?.assertNotBlocked(userId, other)
+        assertConversationNotBlocked(userId, conversation)
         val encoded = checkNotNull(jdbc).queryForList(
             "select p.jpeg_base64 from chat_message_photos p join messages m on m.id=p.message_id where m.conversation_id=? and p.message_id=?",
             String::class.java, conversationId, messageId,
@@ -184,13 +181,37 @@ class ChatService(
         return mapOf("photo" to encoded)
     }
 
+    private fun assertConversationNotBlocked(actor: Long, conversation: ConversationEntity) {
+        val customer = conversation.customer?.id ?: return
+        val owner = conversation.shop?.owner?.id ?: return
+        val other = if (actor == customer) owner else customer
+        chatSafetyService?.assertNotBlocked(actor, other)
+        if (actor != customer && actor != owner) chatSafetyService?.assertNotBlocked(owner, customer)
+    }
+
+    @Transactional(readOnly = true)
+    fun shopInbox(userId: Long, shopId: Long, page: Int, size: Int): ShopInboxPage {
+        val shop = shopRepository.findById(shopId).orElseThrow { ShopNotFoundException(shopId) }
+        if (!canSupport(userId, shop)) throw com.kazemieh.rasteh.shared.error.ShopAccessDeniedException(shopId)
+        val slice = conversationRepository.findByShopIdOrderByLastMessageAtDescIdDesc(
+            shopId, PageRequest.of(page.coerceIn(0, 10000), size.coerceIn(1, MAX_PAGE_SIZE)),
+        )
+        return ShopInboxPage(slice.content.map(ConversationMapper::toResponse), slice.hasNext())
+    }
+
+    private fun canSupport(userId: Long, shop: com.kazemieh.rasteh.marketplace.persistence.entity.ShopEntity): Boolean =
+        shop.owner?.id == userId || shopMemberships?.findAllByUserIdAndStatus(userId, MembershipStatus.ACTIVE)
+            ?.any { it.shopId == shop.id && Capability.SHOP_SUPPORT in AuthorizationCatalog.shop[it.role].orEmpty() } == true
+
     private fun requireParticipant(conversationId: Long, userId: Long, isAdmin: Boolean, lock: Boolean = false): ConversationEntity {
         val conversation = (if (lock) conversationRepository.lockById(conversationId)
             else conversationRepository.findById(conversationId).orElse(null))
             ?: throw ConversationNotFoundException(conversationId)
         val isCustomer = conversation.customer?.id == userId
-        val isVendor = conversation.shop?.owner?.id == userId
+        val isVendor = conversation.shop?.let { canSupport(userId, it) } == true
         if (!isAdmin && !isCustomer && !isVendor) throw ChatAccessDeniedException(conversationId)
         return conversation
     }
 }
+
+data class ShopInboxPage(val items: List<ConversationResponse>, val hasMore: Boolean)

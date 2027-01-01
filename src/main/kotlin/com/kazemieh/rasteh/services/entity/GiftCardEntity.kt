@@ -22,4 +22,20 @@ class GiftCardEntity(
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,
+    @Column(name = "purchaser_id")
+    var purchaserId: Long? = null,
+    @Column(name = "purchase_key")
+    var purchaseKey: java.util.UUID? = null,
+    @Column(name = "debit_id")
+    var debitId: Long? = null,
+    @Column(name = "redeemed_at")
+    var redeemedAt: OffsetDateTime? = null,
+    @Column(name = "recipient_name", length = 80)
+    var recipientName: String? = null,
+    @Column(name = "recipient_phone", length = 11)
+    var recipientPhone: String? = null,
+    @Column(name = "gift_note", length = 300)
+    var giftNote: String? = null,
+    @Column(name = "sms_status", nullable = false, length = 20)
+    var smsStatus: String = "NOT_REQUESTED",
 )

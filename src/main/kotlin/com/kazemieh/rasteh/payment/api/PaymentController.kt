@@ -14,8 +14,16 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/payment")
 class PaymentController(
     private val paymentService: PaymentService,
-    private val orderService: OrderService
+    private val orderService: OrderService,
+    private val receipts: com.kazemieh.rasteh.payment.application.CheckoutReceipts? = null,
+    @org.springframework.beans.factory.annotation.Value("\${app.payment.return-url:myapp://payment-result}")
+    private val returnUrl: String = "myapp://payment-result",
 ) {
+    init {
+        val uri = java.net.URI.create(returnUrl)
+        require(returnUrl == "myapp://payment-result" ||
+            (uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null))
+    }
 
     @PostMapping("/request")
     fun requestPayment(
@@ -32,9 +40,10 @@ class PaymentController(
             orderId = orderIdLong,
             amount = amount,
             userId = principal.id,
-            idempotencyKey = request.idempotencyKey,
+            idempotencyKey = if (orderService.isQuotedOrder(principal.id, orderIdLong)) "quoted-order-$orderIdLong"
+                else request.idempotencyKey,
         )
-        
+
         return if (paymentUrl != null) {
             ResponseEntity.ok(PaymentResponseDto(paymentUrl))
         } else {
@@ -42,21 +51,20 @@ class PaymentController(
         }
     }
 
+    @GetMapping("/receipt/{id}")
+    fun receipt(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable id: String) =
+        checkNotNull(receipts).get(principal.id, id)
+
     @GetMapping("/callback")
     fun handleCallback(
         @RequestParam(value = "Authority", required = false) authority: String?,
         @RequestParam(value = "Status", required = false) status: String?,
         response: HttpServletResponse
     ) {
-        if (authority != null && status != null) {
-            val isSuccess = paymentService.verifyPayment(authority, status)
-            
-            if (isSuccess) {
-                response.sendRedirect("myapp://payment-result?status=success")
-                return
-            }
-        }
-        
-        response.sendRedirect("myapp://payment-result?status=failed")
+        val validAuthority = authority?.takeIf { it.isNotBlank() && it.length <= 100 }
+        val success = validAuthority != null && status != null && paymentService.verifyPayment(validAuthority, status)
+        val suffix = validAuthority?.let { receipts?.linkId(it) }?.let { "&orderId=$it" }.orEmpty()
+        val result = if (success) "success" else "failed"
+        response.sendRedirect("$returnUrl?status=$result$suffix")
     }
 }

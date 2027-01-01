@@ -26,7 +26,7 @@ class WebSessionControllerTest {
     fun `login writes server-side session cookies and returns only user data`() {
         val request = LoginRequest(username = "user@example.test", password = "test-password")
         val user = UserResponse(1, null, null, null, null, null, null, "USER", true, OffsetDateTime.now(), OffsetDateTime.now())
-        every { authService.login(request) } returns AuthResponse("test-access", "test-refresh", user)
+        every { authService.login(request, "WEB") } returns AuthResponse("test-access", "test-refresh", user)
 
         val result = controller.login(request, MockHttpServletResponse())
 
@@ -38,7 +38,7 @@ class WebSessionControllerTest {
     fun `register writes server-side session cookies and returns only user data`() {
         val request = RegisterRequest(email = "new-user@example.test", password = "test-password")
         val user = UserResponse(2, "new-user@example.test", null, null, null, null, null, "USER", true, OffsetDateTime.now(), OffsetDateTime.now())
-        every { authService.register(request) } returns AuthResponse("test-access", "test-refresh", user)
+        every { authService.register(request, "WEB") } returns AuthResponse("test-access", "test-refresh", user)
 
         val result = controller.register(request, MockHttpServletResponse())
 

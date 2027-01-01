@@ -13,12 +13,18 @@ import java.util.Optional
 
 interface OrderRepository : JpaRepository<OrderEntity, Long> {
     fun findAllByUserIdOrderByCreatedAtDesc(userId: Long): List<OrderEntity>
+    fun findByUserIdAndCheckoutKey(userId: Long, checkoutKey: String): OrderEntity?
+
     fun findByIdAndUserId(id: Long, userId: Long): OrderEntity?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM OrderEntity o WHERE o.id = :id AND o.user.id = :userId")
     fun findByIdAndUserIdForUpdate(@Param("id") id: Long, @Param("userId") userId: Long): OrderEntity?
     override fun findById(id: Long): Optional<OrderEntity>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM OrderEntity o WHERE o.id = :id")
+    fun lockById(id: Long): OrderEntity?
 
     // آمار داشبورد مدیریت
     @Query("SELECT COALESCE(SUM(o.totalPrice), 0) FROM OrderEntity o WHERE o.status <> :cancelled")

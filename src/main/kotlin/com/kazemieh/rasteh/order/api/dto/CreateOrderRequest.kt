@@ -10,5 +10,9 @@ data class CreateOrderRequest(
     @field:Valid
     val items: List<CreateOrderItemRequest>,
 
-    val useWallet: Boolean = false
+    val useWallet: Boolean = false,
+    val delivery: String = "STANDARD",
+    val paymentMode: String = "GATEWAY",
+    val checkoutKey: String? = null,
+    val expected: CheckoutQuote? = null,
 )

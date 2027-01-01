@@ -1,6 +1,10 @@
 package com.kazemieh.rasteh.shared.security.jwt
 
+import com.kazemieh.rasteh.identity.application.RefreshTokenService
+import com.kazemieh.rasteh.shared.security.UserPrincipal
 import com.kazemieh.rasteh.shared.security.WebSessionCookieService
+import java.util.UUID
+import org.springframework.security.core.userdetails.UsernameNotFoundException
 import io.jsonwebtoken.JwtException
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -17,6 +21,7 @@ class JwtAuthFilter(
     private val jwtService: JwtService,
     private val userDetailsService: UserDetailsService,
     private val webSessionCookieService: WebSessionCookieService,
+    private val sessions: RefreshTokenService,
 ) : OncePerRequestFilter() {
 
     override fun doFilterInternal(
@@ -35,17 +40,28 @@ class JwtAuthFilter(
                     filterChain.doFilter(request, response); return
                 }
 
-                val email = claims.subject
-                val userDetails = userDetailsService.loadUserByUsername(email)
-
-                val auth = UsernamePasswordAuthenticationToken(userDetails, null, userDetails.authorities)
-                auth.details = WebAuthenticationDetailsSource().buildDetails(request)
-                SecurityContextHolder.getContext().authentication = auth
+                val user = userDetailsService.loadUserByUsername(claims.subject) as? UserPrincipal
+                val userId = (claims["uid"] as? Number)?.toLong()
+                val sessionClaim = claims["sid"]?.toString()
+                val sessionId = sessionClaim?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                if (user != null && user.isEnabled && user.id == userId &&
+                    (sessionClaim == null || sessionId != null && sessions.isActive(user.id, sessionId))
+                ) {
+                    sessionId?.let { request.setAttribute(SESSION_ID_ATTRIBUTE, it) }
+                    val auth = UsernamePasswordAuthenticationToken(user, null, user.authorities)
+                    auth.details = WebAuthenticationDetailsSource().buildDetails(request)
+                    SecurityContextHolder.getContext().authentication = auth
+                }
             } catch (_: JwtException) {
-                // ignore -> 401 توسط entry point
+                // The authentication entry point handles invalid credentials.
+            } catch (_: UsernameNotFoundException) {
+                // The account may have been removed since the token was issued.
             }
         }
 
         filterChain.doFilter(request, response)
     }
 }
+
+
+const val SESSION_ID_ATTRIBUTE = "accountSessionId"

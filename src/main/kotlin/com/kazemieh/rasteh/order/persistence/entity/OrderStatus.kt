@@ -75,4 +75,19 @@ class OrderEntity(
 
     @Column(name = "delivered_at")
     var deliveredAt: OffsetDateTime? = null,
+
+    @Column(name = "checkout_key")
+    var checkoutKey: String? = null,
+
+    @Column(name = "checkout_fingerprint")
+    var checkoutFingerprint: String? = null,
+
+    @Column(name = "payment_mode")
+    var paymentMode: String? = null,
+
+    @Column(name = "checkout_discount_id")
+    var checkoutDiscountId: Long? = null,
+
+    @Column(name = "checkout_discount", nullable = false)
+    var checkoutDiscount: BigDecimal = BigDecimal.ZERO,
 )

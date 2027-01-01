@@ -33,4 +33,8 @@ data class ShopResponse(
     val status: String,
     val createdAt: OffsetDateTime?,
     val approvedAt: OffsetDateTime?,
+    val rejectionReason: String? = null,
+    val reviewedByUserId: Long? = null,
+    val reviewedAt: OffsetDateTime? = null,
+    val reviewRevision: Long? = null,
 )

@@ -26,6 +26,12 @@ class OrderController(
         @PathVariable id: Long
     ) = orderService.getMyOrder(principal.id, id)
 
+    @PostMapping("/quote")
+    fun quote(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @Valid @RequestBody req: CreateOrderRequest,
+    ) = orderService.quote(principal.id, req)
+
     @PostMapping
     fun create(
         @AuthenticationPrincipal principal: UserPrincipal,

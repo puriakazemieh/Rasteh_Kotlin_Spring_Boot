@@ -211,6 +211,9 @@ class CartService(
         val discount = discountRepository.findByCode(req.code)
             .orElseThrow { DiscountNotFoundException(req.code) }
 
+        if (discount.discoverable && !discountRepository.claimed(discount.id, userId)) {
+            throw DiscountNotFoundException(req.code)
+        }
         validateDiscount(discount, cart)
 
         cart.discount = discount

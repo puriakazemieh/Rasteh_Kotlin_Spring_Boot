@@ -66,6 +66,37 @@ class ShopProductService(
         return result.copy(catalogVariantId = variant)
     }
 
+    @Transactional(readOnly = true)
+    fun comparison(productId: Long, origin: com.kazemieh.rasteh.discovery.application.MarketPoint?): List<ProductResponse> {
+        val products = listOf(getPublic(productId)) + otherSellers(productId).take(49)
+        return products.map { product ->
+            val specs = jdbc.query("""select attr->>'name' as label, attr->>'value' as value
+                from legacy_product_crosswalk x join products p on p.id=x.catalog_product_id and p.is_active
+                cross join lateral jsonb_array_elements(case when jsonb_typeof(p.attributes)='array' then p.attributes else '[]'::jsonb end) attr
+                where x.shop_product_id=? and x.status='APPROVED' and jsonb_typeof(attr)='object'""",
+                { rs, _ -> rs.getString("label").orEmpty().trim() to rs.getString("value").orEmpty().trim() },
+                product.id,
+            ).filter { (label, value) -> label.isNotBlank() && value.isNotBlank() }.map { (label, value) ->
+                com.kazemieh.rasteh.marketplace.api.dto.ComparisonSpec(
+                    com.kazemieh.rasteh.search.domain.PersianTextNormalizer.normalize(label), label, value,
+                )
+            }.distinctBy { it.key }
+            val distance = if (origin == null || product.shopId == null) null else jdbc.query(
+                """select s.lat shop_lat,s.lng shop_lng,l.lat venue_lat,l.lng venue_lng
+                    from shops legacy left join shop_locations_v1 s on s.external_shop_id=legacy.id
+                    left join locations l on l.id=legacy.location_id where legacy.id=?""",
+                { rs, _ ->
+                    fun point(lat: String, lng: String) =
+                        com.kazemieh.rasteh.discovery.application.MarketPoint.valid(
+                            (rs.getObject(lat) as? Number)?.toDouble(), (rs.getObject(lng) as? Number)?.toDouble(),
+                        )
+                    point("shop_lat", "shop_lng") ?: point("venue_lat", "venue_lng")
+                }, product.shopId,
+            ).singleOrNull()?.let(origin::distanceMeters)
+            product.copy(specifications = specs, sellerDistanceMeters = distance)
+        }
+    }
+
     // ===== ونـدور (نویسنده) =====
 
     /** همهٔ کالاهایِ فروشگاهِ خودِ ونـدور (شاملِ غیرفعال) — پنلِ مدیریتِ کالاها. */

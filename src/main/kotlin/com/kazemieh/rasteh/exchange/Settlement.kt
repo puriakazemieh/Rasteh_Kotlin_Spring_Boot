@@ -3,6 +3,10 @@ package com.kazemieh.rasteh.exchange
 import com.kazemieh.rasteh.wallet.api.dto.WithdrawalRequest
 import com.kazemieh.rasteh.wallet.application.WalletService
 import com.kazemieh.rasteh.wallet.persistence.entity.TransactionType
+import java.time.OffsetDateTime
+import java.util.UUID
+import com.kazemieh.rasteh.wallet.application.SellerPayoutReview
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Service
@@ -20,6 +24,7 @@ internal fun validSheba(value: String): Boolean {
 class Settlement(
     private val db: JdbcTemplate,
     private val wallet: WalletService,
+    private val review: SellerPayoutReview,
     @org.springframework.beans.factory.annotation.Value("\${app.wallet.enabled:false}") private val walletEnabled: Boolean,
 ) {
     fun mine(actor: Long) = db.queryForList(
@@ -31,11 +36,21 @@ class Settlement(
         val names = db.queryForList("select name from shops where id=? and owner_user_id=? and status='APPROVED'",
             String::class.java, shop, actor)
         allowed(names.size == 1)
-        val payments = db.query("""select distinct w.id,w.amount,w.status,w.iban,w.admin_note
+        val payments = db.query("""select distinct w.id,w.amount,w.status,w.iban,w.admin_note,p.status,p.bank_name,p.checked_at,
+            (p.verified_phone is null or p.verified_phone=u.phone) identity_current
             from financed_orders f join marketplace_orders o on o.id=f.order_id
-            join withdrawal_requests w on w.id=f.withdrawal_id where o.shop_id=? and f.seller_id=?
+            join withdrawal_requests w on w.id=f.withdrawal_id
+            join users u on u.id=w.user_id
+            left join seller_payout_ownership p on p.withdrawal_id=w.id where o.shop_id=? and f.seller_id=?
             order by w.id desc""", RowMapper { r, _ ->
-            CashOut(r.getLong(1), r.getLong(2), r.getString(3), r.getString(4).takeLast(4), r.getString(5))
+            val status = r.getString(3)
+            val verifiedAt = r.getObject(8, OffsetDateTime::class.java)
+            val stored = r.getString(6) ?: "UNCHECKED"
+            val ownership = if (status in setOf("PENDING", "APPROVED") && stored == "VERIFIED" &&
+                (verifiedAt?.isAfter(OffsetDateTime.now().minusHours(24)) != true || !r.getBoolean(9))
+            ) "EXPIRED" else stored
+            CashOut(r.getLong(1), r.getLong(2), status, r.getString(4).takeLast(4), r.getString(5),
+                ownership, r.getString(7), review.sellerVerificationEnabled && status in setOf("PENDING", "APPROVED"))
         }, shop, actor)
         var gross = 0L
         var pending = 0L
@@ -54,6 +69,12 @@ class Settlement(
             } else pending += total
         }, shop, actor)
         return SellerBalance(shop, names.single(), gross, fee, pending, gross - fee, ready, payments, walletEnabled)
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun verifyOwnership(actor: Long, shop: Long, id: Long, session: UUID?, req: VerifyPayoutOwnership): SellerBalance {
+        review.verifyAsSeller(id, shop, actor, session, req.nationalCode)
+        return balance(actor, shop)
     }
 
     fun request(actor: Long, shop: Long, req: Payout): SellerBalance {

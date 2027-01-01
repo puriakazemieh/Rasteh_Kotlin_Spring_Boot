@@ -30,15 +30,21 @@ class MarketplaceOrderService(
 
     /** ثبتِ سفارشِ تک‌ونـدوری — اعتبارسنجی، کسرِ موجودی، محاسبهٔ مبلغ. */
     @Transactional
-    fun create(userId: Long, req: CreateOrderRequest): OrderResponse {
+    fun create(userId: Long, req: CreateOrderRequest): OrderResponse = createOrder(userId, req, OrderStatus.CONFIRMED)
+
+    @Transactional
+    fun createFinanced(userId: Long, req: CreateOrderRequest, shipping: Long, paymentPending: Boolean): OrderResponse =
+        createOrder(userId, req, if (paymentPending) OrderStatus.PENDING else OrderStatus.CONFIRMED, shipping)
+
+    private fun createOrder(userId: Long, req: CreateOrderRequest, initialStatus: OrderStatus, shipping: Long = 0): OrderResponse {
         val shop = shopRepository.findById(req.shopId).orElseThrow { ShopNotFoundException(req.shopId) }
         if (shop.status != ShopStatus.APPROVED || shop.type != ShopType.BUYABLE) {
             throw ProductNotPurchasableException(req.shopId)
         }
         val customer = userRepository.findById(userId).orElseThrow { UserNotFoundException() }
 
-        val order = MarketplaceOrderEntity(shop = shop, customer = customer, status = OrderStatus.CONFIRMED, note = req.note?.trim())
-        var total = BigDecimal.ZERO
+        val order = MarketplaceOrderEntity(shop = shop, customer = customer, status = initialStatus, note = req.note?.trim())
+        var total = shipping.toBigDecimal()
 
         for (line in req.items.sortedBy { it.productId }) {
             if (line.quantity <= 0) throw com.kazemieh.rasteh.shared.error.InvalidQuantityException(line.quantity)
@@ -98,6 +104,9 @@ class MarketplaceOrderService(
         }
         val status = runCatching { OrderStatus.valueOf(statusRaw) }.getOrNull()
             ?: throw MarketplaceOrderNotFoundException(orderId)
+        if (order.status == OrderStatus.PENDING && credit.awaitsGateway(orderId)) {
+            throw com.kazemieh.rasteh.shared.error.ConflictException("Credit payment is awaiting verification", "CREDIT_PAYMENT_PENDING")
+        }
         val isVendor = order.shop?.owner?.id == userId
         val isCustomer = order.customer?.id == userId
         val allowed = when (order.status) {
@@ -113,6 +122,7 @@ class MarketplaceOrderService(
             isCustomer && status == OrderStatus.CANCELLED && order.status in setOf(OrderStatus.PENDING, OrderStatus.CONFIRMED) -> order.status = status
             else -> throw MarketplaceOrderNotFoundException(orderId)
         }
+        if (status == OrderStatus.COMPLETED) order.completedAt = java.time.OffsetDateTime.now()
         if (status == OrderStatus.CANCELLED) {
             credit.cancel(order)
             order.items.sortedBy { it.product?.id }.forEach { line ->

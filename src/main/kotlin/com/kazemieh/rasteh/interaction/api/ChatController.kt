@@ -31,6 +31,14 @@ class ChatController(
         @RequestParam(defaultValue = "20") size: Int,
     ) = chatService.listMine(principal.id, page, size)
 
+    @GetMapping("/shops/{shopId}/conversations")
+    fun shopInbox(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable shopId: Long,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ) = chatService.shopInbox(principal.id, shopId, page, size)
+
     @GetMapping("/conversations/{id}")
     fun thread(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable id: Long) =
         chatService.thread(principal.id, id)

@@ -11,7 +11,7 @@ import javax.imageio.ImageIO
 import javax.imageio.stream.MemoryCacheImageInputStream
 
 // Decode bounded raster images only. Re-encode the pixels without EXIF or embedded location.
-internal fun listingPhoto(encoded: String?): String? {
+internal fun listingPhoto(encoded: String?, maxEdge: Int = 960): String? {
     if (encoded == null) return null
     valid(encoded.length <= 5_592_408)
     return try {
@@ -25,7 +25,7 @@ internal fun listingPhoto(encoded: String?): String? {
                 val w = reader.getWidth(0)
                 val h = reader.getHeight(0)
                 valid(w in 1..8192 && h in 1..8192 && w.toLong() * h <= 20_000_000L)
-                val ratio = minOf(1.0, 960.0 / maxOf(w, h))
+                val ratio = minOf(1.0, maxEdge.toDouble() / maxOf(w, h))
                 val target = BufferedImage(maxOf(1, (w * ratio).toInt()), maxOf(1, (h * ratio).toInt()), BufferedImage.TYPE_INT_RGB)
                 val graphics = target.createGraphics()
                 try {

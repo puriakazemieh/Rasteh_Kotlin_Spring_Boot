@@ -4,6 +4,11 @@ import com.kazemieh.rasteh.identity.api.dto.*
 import com.kazemieh.rasteh.identity.application.AuthService
 import com.kazemieh.rasteh.shared.security.UserPrincipal
 import jakarta.validation.Valid
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.CacheControl
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -16,21 +21,27 @@ class AuthController(
     private val authService: AuthService,
 ) {
     @PostMapping("/register")
-    fun register(@Valid @RequestBody req: RegisterRequest) = authService.register(req)
+    fun register(@Valid @RequestBody req: RegisterRequest, request: HttpServletRequest) = authService.register(req, clientKind(request))
 
     @PostMapping("/login")
-    fun login(@Valid @RequestBody req: LoginRequest) = authService.login(req)
+    fun login(@Valid @RequestBody req: LoginRequest, request: HttpServletRequest) = authService.login(req, clientKind(request))
 
     @PostMapping("/send-login-otp")
-    fun sendLoginOtp(@Valid @RequestBody req: SendLoginOtpRequest) {
-        authService.sendLoginOtp(req)
+    fun sendLoginOtp(@Valid @RequestBody req: SendLoginOtpRequest): ResponseEntity<LoginOtpDelivery> {
+        val delivery = authService.sendLoginOtp(req)
+        val response = ResponseEntity.status(if (delivery.sent) HttpStatus.OK else HttpStatus.TOO_MANY_REQUESTS)
+            .cacheControl(CacheControl.noStore())
+        if (!delivery.sent) response.header(HttpHeaders.RETRY_AFTER, delivery.retryAfterSeconds.toString())
+        return response.body(delivery)
     }
 
     @PostMapping("/login-with-otp")
-    fun loginWithOtp(@Valid @RequestBody req: LoginWithOtpRequest) = authService.loginWithOtp(req)
+    fun loginWithOtp(@Valid @RequestBody req: LoginWithOtpRequest, request: HttpServletRequest) =
+        authService.loginWithOtp(req, clientKind(request))
 
     @PostMapping("/refresh")
-    fun refresh(@Valid @RequestBody req: RefreshRequest) = authService.refresh(req)
+    fun refresh(@Valid @RequestBody req: RefreshRequest, request: HttpServletRequest) =
+        authService.refresh(req, clientKind(request))
 
     @PostMapping("/logout")
     fun logout(@Valid @RequestBody req: LogoutRequest) = authService.logout(req)
@@ -54,3 +65,8 @@ class AuthController(
         authService.resetPasswordWithOtp(req)
     }
 }
+
+
+private fun clientKind(request: HttpServletRequest): String =
+    request.getHeader("X-Rasteh-Client")
+        ?.takeIf { it in setOf("ANDROID", "IOS", "DESKTOP") } ?: "UNKNOWN"

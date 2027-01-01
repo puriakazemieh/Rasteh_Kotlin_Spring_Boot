@@ -41,6 +41,9 @@ class DiscountEntity(
 
     var isActive: Boolean = true,
 
+    @Column(nullable = false)
+    var discoverable: Boolean = false,
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,

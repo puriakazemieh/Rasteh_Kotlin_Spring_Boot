@@ -5,6 +5,9 @@ import com.kazemieh.rasteh.wallet.api.dto.*
 import com.kazemieh.rasteh.wallet.persistence.WithdrawalRequestRepository
 import com.kazemieh.rasteh.wallet.persistence.entity.TransactionType
 import com.kazemieh.rasteh.wallet.persistence.entity.WithdrawalStatus
+import com.kazemieh.rasteh.shared.error.BadRequestException
+import com.kazemieh.rasteh.shared.error.ConflictException
+import com.kazemieh.rasteh.shared.error.NotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -14,6 +17,7 @@ class AdminWalletService(
     private val withdrawalRepository: WithdrawalRequestRepository,
     private val userRepository: UserRepository,
     private val walletRepository: com.kazemieh.rasteh.wallet.persistence.WalletRepository,
+    private val payoutReview: SellerPayoutReview,
     private val jdbc: org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate,
 ) {
 
@@ -65,6 +69,7 @@ class AdminWalletService(
             mapOf("ids" to requests.map { it.id }),
         ) { row, _ -> row.getLong("withdrawal_id") to row.getLong("order_id") }
             .groupBy({ it.first }, { it.second })
+        val checks = payoutReview.checks(orderIds.keys)
         return requests.map {
             WithdrawalRequestResponse(
                 id = it.id,
@@ -76,24 +81,53 @@ class AdminWalletService(
                 status = it.status,
                 adminNote = it.adminNote,
                 createdAt = it.createdAt,
-                settlementOrderIds = orderIds[it.id].orEmpty()
+                settlementOrderIds = orderIds[it.id].orEmpty(),
+                payoutChecks = checks[it.id],
             )
         }
     }
 
+    fun refreshPayoutOwnership(id: Long, actor: Long) = payoutReview.refreshOwnership(id, actor)
+
     @Transactional
-    fun processWithdrawal(id: Long, req: AdminProcessWithdrawalRequest) {
-        require(req.status != WithdrawalStatus.PENDING) { "Status must move forward" }
+    fun openPayoutCase(id: Long, actor: Long, req: OpenPayoutCase) = payoutReview.openCase(id, actor, req.orderId, req.reason)
+
+    @Transactional
+    fun closePayoutCase(id: Long, actor: Long, caseId: Long, req: ClosePayoutCase) =
+        payoutReview.closeCase(id, actor, caseId, req.resolution)
+
+    @Transactional
+    fun processWithdrawal(id: Long, req: AdminProcessWithdrawalRequest, actor: Long? = null) {
+        if (req.status == WithdrawalStatus.PENDING) throw BadRequestException("Status must move forward", "INVALID_WITHDRAWAL_STATUS")
         val withdrawal = withdrawalRepository.findById(id).orElseThrow {
             org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND)
         }
         
-        if (withdrawal.status == req.status && withdrawal.adminNote == req.adminNote) return
+        val checks = payoutReview.checks(listOf(id))[id]
+        val reference = if (checks != null && req.status == WithdrawalStatus.PAID) {
+            payoutReview.receiptReference(req.receiptReference)
+        } else null
+        if (withdrawal.status == req.status && withdrawal.adminNote == req.adminNote &&
+            (reference == null || reference == checks?.receiptReference)
+        ) return
         if (withdrawal.status == WithdrawalStatus.PAID || withdrawal.status == WithdrawalStatus.REJECTED) {
-            throw com.kazemieh.rasteh.shared.error.ConflictException("Withdrawal already finalized", "WITHDRAWAL_FINALIZED")
+            throw ConflictException("Withdrawal already finalized", "WITHDRAWAL_FINALIZED")
+        }
+
+        if (checks != null && req.status != WithdrawalStatus.REJECTED) {
+            payoutReview.requireClear(checks)
+            if (reference != null) {
+                if (withdrawal.status != WithdrawalStatus.APPROVED) {
+                    throw ConflictException("Approve the settlement before recording a receipt", "PAYOUT_APPROVAL_REQUIRED")
+                }
+                payoutReview.recordReceipt(id, requireNotNull(actor), reference)
+            }
         }
 
         if (req.status == WithdrawalStatus.REJECTED) {
+            if (checks != null && req.adminNote.isNullOrBlank()) {
+                throw BadRequestException("Rejection reason required", "PAYOUT_REJECTION_REASON_REQUIRED")
+            }
             // بازگرداندن وجه به کیف پول در صورت رد درخواست
             walletService.addTransaction(
                 userId = withdrawal.user!!.id,

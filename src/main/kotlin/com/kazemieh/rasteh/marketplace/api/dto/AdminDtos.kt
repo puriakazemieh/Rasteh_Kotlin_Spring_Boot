@@ -13,8 +13,16 @@ data class CreateReportRequest(
 data class ReportResponse(
     val id: Long, val userId: Long, val targetType: String, val targetId: Long,
     val reason: String?, val status: String, val createdAt: OffsetDateTime?,
+    val decisionRevision: Long? = null, val decisions: List<ReportDecisionResponse> = emptyList(),
 )
-data class ResolveReportRequest(val status: String)   // RESOLVED / DISMISSED
+data class ReportDecisionResponse(
+    val revision: Long, val previousStatus: String, val status: String,
+    val actorUserId: Long?, val reason: String?, val decidedAt: OffsetDateTime,
+)
+data class ResolveReportRequest(
+    val status: String, val reason: String? = null, val expectedRevision: Long? = null,
+)
+data class ReviewShopRequest(val reason: String? = null, val expectedRevision: Long? = null)
 
 // Admin rasteh / location management
 data class CreateRastehRequest(

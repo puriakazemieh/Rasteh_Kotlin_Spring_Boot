@@ -45,6 +45,12 @@ class WalletService(
     }
 
     @Transactional
+    fun lockForCheckout(userId: Long) {
+        requireWalletEnabled()
+        walletRepository.findByUserIdForUpdate(userId) ?: getOrCreateWallet(userId)
+    }
+
+    @Transactional
     fun getTransactions(userId: Long, pageable: Pageable): Page<WalletTransactionResponse> {
         val wallet = getOrCreateWallet(userId)
         return transactionRepository.findAllByWalletIdOrderByCreatedAtDesc(wallet.id, pageable).map {

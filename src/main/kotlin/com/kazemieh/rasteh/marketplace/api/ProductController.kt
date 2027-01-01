@@ -21,6 +21,10 @@ class ProductController(
     @GetMapping("/{id}")
     fun get(@PathVariable id: Long) = productService.getPublic(id)
 
+    @GetMapping("/{id}/comparison")
+    fun comparison(@PathVariable id: Long, @RequestParam(required = false) lat: Double?, @RequestParam(required = false) lng: Double?) =
+        productService.comparison(id, com.kazemieh.rasteh.discovery.application.MarketPoint.optional(lat, lng))
+
     /** فروشندگانِ دیگرِ همین کالا (ارزان‌ترین اول). */
     @GetMapping("/{id}/other-sellers")
     fun otherSellers(@PathVariable id: Long) = productService.otherSellers(id)

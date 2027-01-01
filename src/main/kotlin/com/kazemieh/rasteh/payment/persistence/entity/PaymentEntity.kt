@@ -25,6 +25,12 @@ class PaymentEntity(
     @Column(name = "idempotency_key", length = 100)
     var idempotencyKey: String? = null,
 
+    @Column(name = "purpose")
+    var purpose: String? = null,
+
+    @Column(name = "target_id")
+    var targetId: String? = null,
+
     @Column(name = "amount", nullable = false, precision = 12, scale = 2)
     var amount: BigDecimal = BigDecimal.ZERO,
 

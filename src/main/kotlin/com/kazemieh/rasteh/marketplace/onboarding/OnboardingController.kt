@@ -7,15 +7,21 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
-@RestController @RequestMapping("/api/shop-applications") class OnboardingController(private val service:OnboardingService){
+@RestController @RequestMapping("/api/shop-applications") class OnboardingController(private val service:OnboardingService, private val progress:ApplicationProgressService){
  @PostMapping fun draft(@AuthenticationPrincipal p:UserPrincipal,@RequestBody r:ApplicationRequest)=service.draft(p.id,r)
  @PostMapping("/{id}/consent") fun consent(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID)=service.consent(p.id,id)
  @PostMapping("/{id}/submit") fun submit(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID)=service.submit(p.id,id)
  @PostMapping("/{id}/appeal") fun appeal(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID,@RequestBody body:Map<String,String>)=service.appeal(p.id,id,body["text"].orEmpty())
  @PostMapping("/{id}/evidence") fun evidence(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID,@RequestBody r:EvidenceRequest)=service.addEvidence(p.id,id,r)
  @GetMapping("/{id}/evidence") fun evidence(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID)=service.evidenceFor(p.id,id)
- @PostMapping("/{id}/claim") fun claim(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID)=service.startClaim(p.id,id)
- @PostMapping("/{id}/claim/verify") fun verify(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID,@RequestParam otp:String)=service.verifyClaimOtp(p.id,id,otp)
+ @GetMapping("/mine") fun mine(@AuthenticationPrincipal p:UserPrincipal)=progress.mine(p.id)
+ @GetMapping("/{id}/progress") fun progress(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID)=progress.detail(p.id,id)
+ @PostMapping("/{id}/evidence/upload") fun upload(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID,@RequestBody request:DocumentUpload)=progress.upload(p.id,id,request)
+ @GetMapping("/{id}/evidence/{documentId}/file") fun file(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID,@PathVariable documentId:UUID)=
+     org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+         .contentType(org.springframework.http.MediaType.IMAGE_JPEG).body(progress.read(p.id,id,documentId))
+ @PostMapping("/{id}/claim") fun claim(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID)=progress.sendCode(p.id,id)
+ @PostMapping("/{id}/claim/verify") fun verify(@AuthenticationPrincipal p:UserPrincipal,@PathVariable id:UUID,@RequestBody request:ClaimCode)=progress.verify(p.id,id,request.otp)
 }
 data class AgentApplicationRequest(val applicantUserId:Long,val application:ApplicationRequest)
 @RestController @RequestMapping("/api/agent/shop-applications") class AgentOnboardingController(private val service:OnboardingService,private val authorization:AuthorizationService){

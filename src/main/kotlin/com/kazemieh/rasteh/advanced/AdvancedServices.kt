@@ -96,6 +96,7 @@ class VendorAnalyticsService(
     private val productRepository: ShopProductRepository,
     private val orderRepository: MarketplaceOrderRepository,
     private val offerRepository: OfferRepository,
+    private val metrics: ShopDashboardMetrics,
 ) {
     @Transactional(readOnly = true)
     fun forShop(userId: Long, isAdmin: Boolean, shopId: Long): VendorAnalyticsResponse {
@@ -113,6 +114,7 @@ class VendorAnalyticsService(
             pendingOffers = pendingOffers,
             reviewsCount = shop.reviewsCount,
             rating = shop.rating,
+            week = metrics.week(shopId),
         )
     }
 }

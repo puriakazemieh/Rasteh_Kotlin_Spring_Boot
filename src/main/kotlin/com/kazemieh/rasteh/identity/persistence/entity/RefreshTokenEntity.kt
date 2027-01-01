@@ -3,6 +3,7 @@ package com.kazemieh.rasteh.identity.persistence.entity
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
 import java.time.OffsetDateTime
+import java.util.UUID
 
 @Entity
 @Table(
@@ -30,6 +31,21 @@ class RefreshTokenEntity(
 
     @Column(name = "revoked_at")
     var revokedAt: OffsetDateTime? = null,
+
+    @Column(name = "session_id", nullable = false)
+    var sessionId: UUID = UUID.randomUUID(),
+
+    @Column(name = "client_kind", nullable = false, length = 20)
+    var clientKind: String = "UNKNOWN",
+
+    @Column(name = "session_started_at", nullable = false)
+    var sessionStartedAt: OffsetDateTime = OffsetDateTime.now(),
+
+    @Column(name = "otp_verified_phone")
+    var otpVerifiedPhone: String? = null,
+
+    @Column(nullable = false)
+    var rotated: Boolean = false,
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

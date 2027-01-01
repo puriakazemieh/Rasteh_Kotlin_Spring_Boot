@@ -23,6 +23,7 @@ class PaymentGatewayRemainderTest {
         val order = mockk<OrderDetailResponse>()
         every { order.gatewayPaidAmount } returns BigDecimal("75000")
         every { orders.getMyOrder(7L, 42L) } returns order
+        every { orders.isQuotedOrder(7L, 42L) } returns false
         every { payments.startPayment(42L, BigDecimal("75000"), 7L, null, "checkout-42") } returns "https://sandbox.zarinpal.com/pg/StartPay/example"
 
         val response = controller.requestPayment(

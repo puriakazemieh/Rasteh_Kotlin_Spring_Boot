@@ -45,7 +45,10 @@ class RfqService(
         require(title.isNotBlank()) { "title must not be blank" }
         require(quantity > 0) { "quantity must be positive" }
 
-        rfqRepository.findByIdempotencyKey(cleanKey)?.let { return it }
+        rfqRepository.findByIdempotencyKey(cleanKey.take(120))?.let {
+            require(it.userId == userId) { "RFQ request key is already used" }
+            return it
+        }
 
         return rfqRepository.save(
             RfqRequestEntity(
@@ -71,6 +74,8 @@ class RfqService(
         priceMinorUnits: Long,
         availabilityNote: String?,
         validHours: Long = 24,
+        shippingMinorUnits: Long = 0,
+        unitPriceMinorUnits: Long? = null,
     ): RfqQuoteEntity {
         require(priceMinorUnits >= 0L) { "priceMinorUnits must not be negative" }
         val ownerId = resolveShopOwnerId(shopLocationId)
@@ -86,11 +91,18 @@ class RfqService(
         }
         require(rfq.expiresAt.isAfter(OffsetDateTime.now(clock))) { "RFQ has expired" }
 
+        require(shippingMinorUnits in 0..9_999_999_999)
+        val subtotal = unitPriceMinorUnits?.let {
+            require(it in 1..9_999_999_999)
+            Math.multiplyExact(it, rfq.quantity.toLong())
+        } ?: priceMinorUnits
+        require(subtotal in 0..(9_999_999_999 - shippingMinorUnits))
         val validUntil = OffsetDateTime.now(clock).plusHours(validHours.coerceIn(1, 72))
         val existing = quoteRepository.findByRfqIdAndShopLocationId(rfqId, shopLocationId)
         val savedQuote = if (existing != null) {
             require(existing.status == RfqQuoteStatus.SUBMITTED) { "Quote can no longer be edited" }
-            existing.priceMinorUnits = priceMinorUnits
+            existing.priceMinorUnits = subtotal
+            existing.shippingMinorUnits = shippingMinorUnits
             existing.availabilityNote = availabilityNote?.trim()?.take(1000)
             existing.validUntil = validUntil
             quoteRepository.save(existing)
@@ -100,7 +112,8 @@ class RfqService(
                     rfqId = rfqId,
                     shopLocationId = shopLocationId,
                     responderUserId = merchantUserId,
-                    priceMinorUnits = priceMinorUnits,
+                    priceMinorUnits = subtotal,
+                    shippingMinorUnits = shippingMinorUnits,
                     availabilityNote = availabilityNote?.trim()?.take(1000),
                     validUntil = validUntil,
                     status = RfqQuoteStatus.SUBMITTED,

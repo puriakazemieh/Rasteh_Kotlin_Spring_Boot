@@ -13,7 +13,8 @@ data class CreateDiscountRequest(
     val startDate: OffsetDateTime? = null,
     val endDate: OffsetDateTime? = null,
     val usageLimit: Int? = null,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val discoverable: Boolean = false
 )
 
 data class UpdateDiscountRequest(
@@ -25,7 +26,8 @@ data class UpdateDiscountRequest(
     val startDate: OffsetDateTime? = null,
     val endDate: OffsetDateTime? = null,
     val usageLimit: Int? = null,
-    val isActive: Boolean? = null
+    val isActive: Boolean? = null,
+    val discoverable: Boolean? = null
 )
 
 data class DiscountResponse(
@@ -39,5 +41,6 @@ data class DiscountResponse(
     val endDate: OffsetDateTime?,
     val usageLimit: Int?,
     val usageCount: Int,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val discoverable: Boolean
 )

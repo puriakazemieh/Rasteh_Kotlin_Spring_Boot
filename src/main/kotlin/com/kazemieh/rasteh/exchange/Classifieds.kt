@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.OffsetDateTime
+import java.security.MessageDigest
 import java.util.UUID
 
 internal fun uuid(raw: String): UUID = runCatching { UUID.fromString(raw) }.getOrNull()
@@ -21,6 +22,7 @@ class Classifieds(
     private val wallet: WalletService,
     @org.springframework.beans.factory.annotation.Value("\${app.wallet.enabled:false}") private val walletEnabled: Boolean,
 ) {
+    private val reviewStates = setOf("PENDING", "APPEALED", "REPORTED")
     private val select = """select a.id,a.title,a.description,a.neighborhood,a.used,a.price,a.state,a.revision,a.views,
         a.submitted_at,a.promoted_until,a.urgent_until,a.expires_at,c.name city,r.label category from personal_ads a
         join cities c on c.id=a.city_id join rastehs r on r.id=a.category_id """
@@ -40,12 +42,66 @@ class Classifieds(
 
     fun mine(actor: Long) = db.query(select + "where a.owner_id=? order by a.submitted_at desc", mapper, actor)
 
-    fun browse() = db.query(select + """where a.state='ACTIVE' and a.expires_at>current_timestamp
-        order by case when a.promoted_until>current_timestamp then 0 else 1 end,
-        a.submitted_at desc limit 100""", mapper)
+    fun browse(neighborhoods: List<UUID> = emptyList()): List<Listing> {
+        valid(neighborhoods.size <= 20)
+        val filter = if (neighborhoods.isEmpty()) "" else {
+            val ids = neighborhoods.joinToString(",") { "?" }
+            """and exists (select 1 from neighborhoods n where n.id in ($ids) and n.city_id=a.city_id
+                and (n.id=a.neighborhood_id or (a.neighborhood_id is null and n.normalized_name=${normalized("a.neighborhood")})))"""
+        }
+        return db.query(select + """where a.state='ACTIVE' and a.expires_at>current_timestamp $filter
+            order by case when a.promoted_until>current_timestamp then 0 else 1 end,
+            a.submitted_at desc, a.id limit 100""", mapper, *neighborhoods.toTypedArray())
+    }
 
     fun queue() = db.query(select + """where a.state in ('PENDING','APPEALED','REPORTED')
         order by a.submitted_at limit 200""", mapper)
+
+    @Transactional(readOnly = true)
+    fun moderationPage(query: String, state: String?, after: UUID?, size: Int): ModerationPage {
+        valid(query.length <= 160 && size in 1..100 && (state == null || state in reviewStates))
+        val filter = StringBuilder("where a.state in ('PENDING','APPEALED','REPORTED')")
+        val args = mutableListOf<Any>()
+        if (state != null) {
+            filter.append(" and a.state = ?")
+            args.add(state)
+        }
+        if (query.isNotBlank()) {
+            filter.append(" and position(${normalized("?")} in ${normalized(
+                "concat(a.title, ' ', a.description, ' ', a.neighborhood, ' ', c.name, ' ', r.label, ' ', a.id)"
+            )}) > 0")
+            args.add(query.trim())
+        }
+        if (after != null) {
+            filter.append(" and (a.submitted_at, a.id) > (select submitted_at, id from personal_ads where id = ?)")
+            args.add(after)
+        }
+        args.add(size + 1)
+        val results = db.query(select + filter + " order by a.submitted_at, a.id limit ?", mapper, *args.toTypedArray())
+        val items = results.take(size)
+        return ModerationPage(items, items.lastOrNull()?.id?.takeIf { results.size > size })
+    }
+
+    private fun normalized(expression: String) =
+        "trim(regexp_replace(lower(translate($expression, 'يكى‌', 'یکی ')), '[[:space:]]+', ' ', 'g'))"
+
+    private fun duplicateAssessment(id: UUID): DuplicateAssessment {
+        val sameText = """a.owner_id = source.owner_id and length(${normalized("source.description")}) >= 20
+            and ${normalized("a.description")} = ${normalized("source.description")}"""
+        val samePhoto = "source.photo is not null and a.photo = source.photo"
+        val matches = db.query(
+            """select a.id, a.title, a.state, case when $samePhoto then 'PHOTO' else 'TEXT' end as indicator
+                from personal_ads source join personal_ads a on a.city_id = source.city_id
+                    and a.category_id = source.category_id and a.id <> source.id
+                where source.id = ? and ${normalized("a.title")} = ${normalized("source.title")}
+                    and ($samePhoto or ($sameText))
+                order by a.submitted_at, a.id limit 6""",
+            RowMapper { r, _ -> DuplicateMatch(r.getString("id"), r.getString("title"),
+                r.getString("state"), r.getString("indicator")) },
+            id,
+        )
+        return DuplicateAssessment(matches.take(5), matches.size > 5)
+    }
 
     private fun owner(id: UUID): Long {
         val ids = db.queryForList("select owner_id from personal_ads where id=? for update", Long::class.javaObjectType, id)
@@ -59,8 +115,12 @@ class Classifieds(
         OffsetDateTime.parse(it).isAfter(OffsetDateTime.now())
     } == true
 
-    private fun illustrated(id: UUID) = read(id).copy(photo = db.queryForObject(
-        "select photo from personal_ads where id=?", String::class.java, id))
+    private fun illustrated(id: UUID): Listing {
+        val cover = db.queryForObject("select photo from personal_ads where id=?", String::class.java, id)
+        val photos = db.queryForList("select photo from personal_ad_photos where ad_id=? order by ordinal",
+            String::class.java, id)
+        return read(id).copy(photo = cover, photos = listOfNotNull(cover) + photos)
+    }
 
     private fun ownerDetails(id: UUID): Listing {
         val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tehran"))
@@ -87,8 +147,12 @@ class Classifieds(
     ))
 
     fun detail(actor: Long, id: UUID, moderator: Boolean): Listing {
-        if (owner(id) == actor) return ownerDetails(id)
-        if (moderator) return history(id)
+        val isOwner = owner(id) == actor
+        if (moderator) {
+            val listing = if (isOwner) ownerDetails(id) else history(id)
+            return listing.copy(duplicateAssessment = duplicateAssessment(id))
+        }
+        if (isOwner) return ownerDetails(id)
         val ad = read(id)
         allowed(visible(ad))
         return illustrated(id)
@@ -106,24 +170,42 @@ class Classifieds(
 
     fun create(actor: Long, input: ListingInput): Listing {
         val id = uuid(input.id)
-        valid(input.title.trim().length in 1..120 && input.neighborhood.trim().length in 1..100 &&
+        valid(input.photo == null || input.photos.isNullOrEmpty())
+        val photos = input.photos.orEmpty().ifEmpty { listOfNotNull(input.photo) }
+        valid(photos.size <= 8 && photos.all { it.length in 1..5_592_408 } && photos.sumOf { it.length.toLong() } <= 16_777_216)
+        val digest = MessageDigest.getInstance("SHA-256").let { hash ->
+            photos.forEach { hash.update(it.toByteArray(Charsets.UTF_8)); hash.update(0.toByte()) }
+            java.util.HexFormat.of().formatHex(hash.digest())
+        }
+        val neighborhoodId = input.neighborhoodId?.let(::uuid)
+        val neighborhood = neighborhoodId?.let {
+            db.queryForList("select name from neighborhoods where id=? and city_id=?", String::class.java, it, input.cityId)
+                .singleOrNull() ?: throw BadRequestException("Neighborhood is not in listing city", "INVALID_LISTING_NEIGHBORHOOD")
+        } ?: input.neighborhood.trim()
+        valid(input.title.trim().length in 1..120 && neighborhood.length in 1..120 &&
             input.description.trim().length in 1..3000 && input.price in 1..999_999_999_999_999L)
         db.queryForObject("select id from users where id=? for update", Long::class.javaObjectType, actor)
         val existing = db.queryForList("select owner_id from personal_ads where id=?", Long::class.javaObjectType, id)
         if (existing.isNotEmpty()) {
             allowed(existing.single() == actor)
             valid(db.queryForObject("""select count(*) from personal_ads where id=? and category_id=? and city_id=?
-                and title=? and description=? and neighborhood=? and used=? and price=?""", Int::class.javaObjectType,
+                and title=? and description=? and neighborhood=? and used=? and price=?
+                and neighborhood_id is not distinct from cast(? as uuid)
+                and (media_request_digest is null or media_request_digest=?)""", Int::class.javaObjectType,
                 id, input.categoryId, input.cityId, input.title.trim(), input.description.trim(),
-                input.neighborhood.trim(), input.used, input.price) == 1)
+                neighborhood, input.used, input.price, neighborhoodId, digest) == 1)
             return history(id)
         }
         valid(db.update("""insert into personal_ads
-            (id,owner_id,category_id,city_id,title,description,neighborhood,used,price,state)
-            select ?,?,r.id,c.id,?,?,?,?,?,'PENDING' from cities c cross join rastehs r
+            (id,owner_id,category_id,city_id,title,description,neighborhood,used,price,neighborhood_id,media_request_digest,state)
+            select ?,?,r.id,c.id,?,?,?,?,?,?,?,'PENDING' from cities c cross join rastehs r
             where r.id=? and c.id=? and c.is_active=true""", id, actor, input.title.trim(), input.description.trim(),
-            input.neighborhood.trim(), input.used, input.price, input.categoryId, input.cityId) == 1)
-        if (input.photo != null) db.update("update personal_ads set photo=? where id=?", listingPhoto(input.photo), id)
+            neighborhood, input.used, input.price, neighborhoodId, digest, input.categoryId, input.cityId) == 1)
+        photos.forEachIndexed { index, photo ->
+            val sanitized = listingPhoto(photo)
+            if (index == 0) db.update("update personal_ads set photo=? where id=?", sanitized, id)
+            else db.update("insert into personal_ad_photos(ad_id,ordinal,photo) values(?,?,?)", id, index + 1, sanitized)
+        }
         log(id, 0, actor, "SUBMIT", "")
         return history(id)
     }

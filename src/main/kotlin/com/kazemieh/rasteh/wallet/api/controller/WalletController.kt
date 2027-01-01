@@ -37,6 +37,10 @@ class WalletController(
         @Valid @RequestBody req: TopUpRequest,
         @RequestHeader("Idempotency-Key") idempotencyKey: String,
     ): String? {
+        val amountInRial = req.amount.movePointRight(1)
+        if (amountInRial.stripTrailingZeros().scale() > 0 || amountInRial > java.math.BigDecimal("9999999999")) {
+            throw com.kazemieh.rasteh.shared.error.BadRequestException("Invalid wallet top-up amount", "INVALID_PAYMENT_AMOUNT")
+        }
         val tx = walletService.createPendingTransaction(
             userId = principal.id,
             amount = req.amount,
@@ -46,7 +50,7 @@ class WalletController(
         
         return paymentService.startPayment(
             orderId = null,
-            amount = req.amount,
+            amount = amountInRial,
             userId = principal.id,
             walletTransactionId = tx.id,
             idempotencyKey = idempotencyKey,

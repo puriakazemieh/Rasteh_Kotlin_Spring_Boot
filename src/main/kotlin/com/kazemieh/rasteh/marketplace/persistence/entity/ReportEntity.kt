@@ -23,4 +23,6 @@ class ReportEntity(
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,
+    @Column(name = "decision_revision", nullable = false)
+    var decisionRevision: Long = 0,
 )

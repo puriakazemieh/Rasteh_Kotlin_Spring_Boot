@@ -3,6 +3,8 @@ package com.kazemieh.rasteh.marketplace.api.dto
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 
+data class ComparisonSpec(val key: String, val label: String, val value: String)
+
 data class ProductResponse(
     val id: Long,
     val shopId: Long?,
@@ -29,4 +31,6 @@ data class ProductResponse(
     val shopReviews: Int = 0,
     val hasChat: Boolean = true,
     val acceptsOffers: Boolean = true,
+    val specifications: List<ComparisonSpec> = emptyList(),
+    val sellerDistanceMeters: Int? = null,
 )

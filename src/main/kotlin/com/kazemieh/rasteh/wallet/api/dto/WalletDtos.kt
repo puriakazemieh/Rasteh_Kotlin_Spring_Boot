@@ -44,6 +44,7 @@ data class WithdrawalRequestResponse(
     val adminNote: String?,
     val createdAt: OffsetDateTime?,
     val settlementOrderIds: List<Long> = emptyList(),
+    val payoutChecks: PayoutChecks? = null,
 )
 
 data class AdminAdjustBalanceRequest(
@@ -54,5 +55,21 @@ data class AdminAdjustBalanceRequest(
 
 data class AdminProcessWithdrawalRequest(
     val status: WithdrawalStatus,
-    val adminNote: String? = null
+    val adminNote: String? = null,
+    val receiptReference: String? = null,
 )
+
+data class PayoutChecks(
+    val ownership: com.kazemieh.rasteh.wallet.application.PayoutOwnershipStatus,
+    val bankName: String?,
+    val checkedAt: OffsetDateTime?,
+    val ledgerShortfall: BigDecimal,
+    val ledgerConsistent: Boolean,
+    val openCases: List<PayoutCase>,
+    val receiptReference: String?,
+    val sellerVerification: Boolean = false,
+)
+
+data class PayoutCase(val id: Long, val orderId: Long, val reason: String)
+data class OpenPayoutCase(val orderId: Long, val reason: String)
+data class ClosePayoutCase(val resolution: String)

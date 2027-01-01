@@ -19,7 +19,8 @@ class PaymentService(
     private val orderService: OrderService,
     private val walletService: com.kazemieh.rasteh.wallet.application.WalletService,
     private val transactionRepository: com.kazemieh.rasteh.wallet.persistence.WalletTransactionRepository,
-    @Value("\${app.payment.enabled:false}") private val paymentEnabled: Boolean
+    @Value("\${app.payment.enabled:false}") private val paymentEnabled: Boolean,
+    private val checkoutReceipts: CheckoutReceipts? = null,
 ) {
 
     @Transactional
@@ -29,6 +30,8 @@ class PaymentService(
         userId: Long,
         walletTransactionId: Long? = null,
         idempotencyKey: String,
+        purpose: String? = null,
+        target: String? = null,
     ): String? {
         if (!paymentEnabled) {
             throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payments are disabled")
@@ -48,11 +51,13 @@ class PaymentService(
             if (
                 existing.orderId != orderId ||
                 existing.walletTransactionId != walletTransactionId ||
-                existing.amount.compareTo(amount) != 0
+                existing.amount.compareTo(amount) != 0 || existing.purpose != purpose || existing.targetId != target
             ) {
                 throw ResponseStatusException(HttpStatus.CONFLICT, "Payment idempotency key conflicts with another request")
             }
-            return existing.authority.takeIf(String::isNotBlank)?.let(zarinPalService::startPayUrlFor)
+            if (existing.status == PaymentStatus.SUCCESS) return null
+            if (existing.authority.isNotBlank()) return zarinPalService.startPayUrlFor(existing.authority)
+            return requestAuthority(existing)
         }
 
         val payment = PaymentEntity(
@@ -61,14 +66,18 @@ class PaymentService(
             userId = userId,
             idempotencyKey = idempotencyKey,
             amount = amount,
+            purpose = purpose,
+            targetId = target,
             status = PaymentStatus.PENDING,
             authority = ""
         )
-        val savedPayment = paymentRepository.save(payment)
+        return requestAuthority(paymentRepository.save(payment))
+    }
 
+    private fun requestAuthority(savedPayment: PaymentEntity): String? {
         val paymentUrl = zarinPalService.createPaymentRequest(
-            amount.toIrrMinorUnits(),
-            (orderId ?: "wallet_$walletTransactionId").toString()
+            savedPayment.amount.toIrrMinorUnits(),
+            savedPayment.orderId?.toString() ?: savedPayment.targetId ?: "wallet_${savedPayment.walletTransactionId}"
         )
 
         if (paymentUrl != null) {
@@ -81,8 +90,19 @@ class PaymentService(
     }
 
     @Transactional
+    fun startCheckoutTarget(user: Long, purpose: String, target: String, amount: Long): CheckoutPaymentLink {
+        require(purpose in setOf("WHOLESALE", "CREDIT_FIRST") && amount > 0)
+        val key = "$purpose-$target"
+        val url = startPayment(null, amount.toBigDecimal(), user, idempotencyKey = key, purpose = purpose, target = target)
+        val payment = checkNotNull(paymentRepository.findByUserIdAndIdempotencyKeyForUpdate(user, key))
+        return CheckoutPaymentLink(url, "payment-${payment.id}")
+    }
+
+    @Transactional
     fun verifyPayment(authority: String, status: String): Boolean {
         if (!paymentEnabled) return false
+        val quotedOrder = if (checkoutReceipts != null) paymentRepository.quotedOrderByAuthority(authority) else null
+        quotedOrder?.let { orderService.lockOrderForCallback(it.userId, it.orderId) }
         // The database lock, rather than the pre-lock status check, is the
         // idempotency boundary for concurrent provider callbacks.
         val payment = paymentRepository.findByAuthorityForUpdate(authority)
@@ -96,6 +116,8 @@ class PaymentService(
 
         // 2. عدم کنسل کردن سفارش در صورت انصراف کاربر
         if (status != "OK") {
+            // A browser return is not an authenticated failure for quoted checkouts.
+            if (payment.purpose != null || quotedOrder != null) return false
             payment.status = PaymentStatus.FAILED
             paymentRepository.save(payment)
             // دیگر سفارش را کنسل نمی‌کنیم. کاربر می‌تواند دوباره تلاش کند.
@@ -112,12 +134,15 @@ class PaymentService(
             if (payment.orderId != null) {
                 orderService.updateStatus(payment.orderId!!, OrderStatus.PROCESSING)
                 orderService.clearCartAfterSuccessfulPayment(payment.orderId!!)
+            } else if (payment.purpose != null) {
+                checkNotNull(checkoutReceipts).settle(payment)
             } else if (payment.walletTransactionId != null) {
                 walletService.confirmTransaction(payment.walletTransactionId!!, payment.refId ?: "")
             }
 
             return true
         } else {
+            if (payment.purpose != null || quotedOrder != null) return false
             payment.status = PaymentStatus.FAILED
             paymentRepository.save(payment)
             // در صورت شکست در وریفای هم سفارش را کنسل نمی‌کنیم.

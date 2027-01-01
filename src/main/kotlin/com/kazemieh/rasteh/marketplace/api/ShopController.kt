@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException
 @RequestMapping("/api/shops")
 class ShopController(
     private val shopService: ShopService,
+    private val metrics: com.kazemieh.rasteh.advanced.ShopDashboardMetrics,
 ) {
     /**
      * Retired write path. Shop activation must originate in the application/claim
@@ -28,5 +29,5 @@ class ShopController(
 
     /** نمای عمومیِ فروشگاه (فقط تأییدشده‌ها). */
     @GetMapping("/{id}")
-    fun get(@PathVariable id: Long) = shopService.getPublic(id)
+    fun get(@PathVariable id: Long) = shopService.getPublic(id).also { metrics.visit(id) }
 }

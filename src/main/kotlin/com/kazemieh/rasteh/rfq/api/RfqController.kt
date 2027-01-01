@@ -21,7 +21,7 @@ data class CreateRfqRequest(
     val description: String? = null,
     val quantity: Int = 1,
     val idempotencyKey: String,
-    val ttlHours: Long = 48,
+    val ttlHours: Long? = null,
 )
 
 data class SubmitQuoteRequest(
@@ -29,6 +29,8 @@ data class SubmitQuoteRequest(
     val priceMinorUnits: Long,
     val availabilityNote: String? = null,
     val validHours: Long = 24,
+    val shippingMinorUnits: Long? = null,
+    val unitPriceMinorUnits: Long? = null,
 )
 
 @RestController
@@ -47,7 +49,7 @@ class RfqController(
             description = body.description,
             quantity = body.quantity,
             idempotencyKey = body.idempotencyKey,
-            ttlHours = body.ttlHours,
+            ttlHours = body.ttlHours ?: 48,
         )
 
     @GetMapping("/mine")
@@ -72,6 +74,8 @@ class RfqController(
         priceMinorUnits = body.priceMinorUnits,
         availabilityNote = body.availabilityNote,
         validHours = body.validHours,
+        shippingMinorUnits = body.shippingMinorUnits ?: 0,
+        unitPriceMinorUnits = body.unitPriceMinorUnits,
     )
 
     @PostMapping("/{rfqId}/quotes/{quoteId}/accept")

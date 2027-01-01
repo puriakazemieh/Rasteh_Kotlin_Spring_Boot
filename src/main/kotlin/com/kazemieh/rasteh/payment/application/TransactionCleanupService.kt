@@ -33,6 +33,10 @@ class TransactionCleanupService(
 
         var count = 0
         for (order in expiredOrders) {
+            if (order.paymentMode == "COD") continue
+            if (paymentRepository.findAllByOrderId(order.id).any {
+                    it.status == com.kazemieh.rasteh.payment.persistence.entity.PaymentStatus.PENDING && it.authority.isNotBlank()
+                }) continue
             try {
                 orderService.updateStatus(order.id, OrderStatus.CANCELLED)
                 count++

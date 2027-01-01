@@ -28,11 +28,10 @@ class SmsService(
     private val isConfigured: Boolean
         get() = apiUrl.isNotBlank() && apiKey.isNotBlank()
 
-    fun sendSms(mobile: String, message: String) {
-        // Dev fallback: when no provider is configured, log instead of failing the auth flow.
+    fun sendSms(mobile: String, message: String): Boolean {
         if (!isConfigured) {
-            log.warn("SMS provider not configured; skipping real send to {}. Message: {}", mobile, message)
-            return
+            log.warn("SMS provider is not configured")
+            return false
         }
         try {
             val headers = HttpHeaders()
@@ -47,10 +46,11 @@ class SmsService(
 
             val requestEntity = HttpEntity(requestBody, headers)
             restTemplate.postForEntity(apiUrl, requestEntity, String::class.java)
-            log.info("SMS sent to {}", mobile)
+            return true
         } catch (e: Exception) {
             // Do not leak OTP/message contents on failure.
-            log.error("Failed to send SMS to {}: {}", mobile, e.message)
+            log.warn("SMS provider request failed: {}", e.javaClass.simpleName)
+            return false
         }
     }
 }

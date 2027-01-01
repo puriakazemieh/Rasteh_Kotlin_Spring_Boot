@@ -5,11 +5,13 @@ import com.kazemieh.rasteh.marketplace.domain.ShopStatus
 import com.kazemieh.rasteh.marketplace.domain.ShopType
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
+import org.hibernate.annotations.DynamicUpdate
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 
 /** فروشگاه (ونـدور) — متعلق به یک محل و یک راسته، با مالکِ کاربر. */
 @Entity
+@DynamicUpdate
 @Table(name = "shops")
 class ShopEntity(
     @Id
@@ -100,4 +102,13 @@ class ShopEntity(
 
     @Column(name = "approved_at")
     var approvedAt: OffsetDateTime? = null,
+
+    @Column(name = "rejection_reason", columnDefinition = "text")
+    var rejectionReason: String? = null,
+    @Column(name = "reviewed_by_user_id")
+    var reviewedByUserId: Long? = null,
+    @Column(name = "reviewed_at")
+    var reviewedAt: OffsetDateTime? = null,
+    @Column(name = "review_revision", nullable = false)
+    var reviewRevision: Long = 0,
 )

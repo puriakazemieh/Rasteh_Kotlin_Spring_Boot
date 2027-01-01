@@ -14,6 +14,11 @@ import java.time.ZoneId
 class CreditLifecycle(
     private val db: JdbcTemplate, private val wallet: WalletService,
 ) {
+    fun awaitsGateway(orderId: Long): Boolean = db.queryForObject(
+        "select count(*) from financed_orders where order_id=? and first_method in ('GATEWAY', 'GATEWAY_FULL')",
+        Long::class.javaObjectType, orderId,
+    ) == 1L
+
     // The caller holds the order write lock and has validated the cancellation transition.
     @Transactional
     fun cancel(order: MarketplaceOrderEntity) {

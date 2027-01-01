@@ -12,7 +12,12 @@ interface AppointmentRepository : JpaRepository<AppointmentEntity, Long> {
 
 interface GiftCardRepository : JpaRepository<GiftCardEntity, Long> {
     fun findByCode(code: String): GiftCardEntity?
-    fun findAllByOwnerUserIdOrderByIdDesc(ownerUserId: Long): List<GiftCardEntity>
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select card from GiftCardEntity card where card.code = :code")
+    fun lockByCode(code: String): GiftCardEntity?
+
+    fun findByPurchaserIdAndPurchaseKey(purchaserId: Long, purchaseKey: java.util.UUID): GiftCardEntity?
+    fun findAllByOwnerUserIdOrPurchaserIdOrderByIdDesc(ownerUserId: Long, purchaserId: Long): List<GiftCardEntity>
 }
 
 interface ReturnRequestRepository : JpaRepository<ReturnRequestEntity, Long> {

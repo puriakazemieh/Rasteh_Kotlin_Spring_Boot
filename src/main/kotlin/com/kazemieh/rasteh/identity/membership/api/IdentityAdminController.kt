@@ -23,6 +23,7 @@ class CapabilityController(private val authorization: AuthorizationService) {
 }
 data class PlatformRoleRequest(val userId:Long,val role:PlatformRole)
 @RestController @RequestMapping("/api/admin/roles") class PlatformRoleController(private val service:MembershipService) {
+    @GetMapping fun list(@AuthenticationPrincipal p: UserPrincipal) = service.platformManagers(p.id)
     @PostMapping fun grant(@AuthenticationPrincipal p:UserPrincipal,@RequestBody r:PlatformRoleRequest)=service.grantPlatformRole(p.id,r.userId,r.role)
     @DeleteMapping fun revoke(@AuthenticationPrincipal p:UserPrincipal,@RequestParam userId:Long,@RequestParam role:PlatformRole)=service.revokePlatformRole(p.id,userId,role)
 }

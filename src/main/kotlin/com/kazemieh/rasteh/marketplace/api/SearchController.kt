@@ -30,5 +30,9 @@ class SearchController(
         @RequestParam(required = false) minPrice: Long?,
         @RequestParam(required = false) maxPrice: Long?,
         @RequestParam(required = false) sort: String?,
-    ) = searchService.searchProducts(query, shopId, locationId, condition, minPrice, maxPrice, sort)
+        @RequestParam(required = false) cityId: Long?,
+        @RequestParam(required = false) categoryId: Long?,
+        @RequestParam(defaultValue = "false") freshOnly: Boolean,
+        @RequestParam(required = false) neighborhoodId: List<java.util.UUID>?,
+    ) = searchService.searchProducts(query, shopId, locationId, condition, minPrice, maxPrice, sort, cityId, categoryId, freshOnly, neighborhoodId.orEmpty())
 }

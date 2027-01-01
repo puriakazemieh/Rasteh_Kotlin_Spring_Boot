@@ -1,6 +1,8 @@
 package com.kazemieh.rasteh.exchange
 
 import com.kazemieh.rasteh.shared.security.UserPrincipal
+import com.kazemieh.rasteh.shared.security.jwt.SESSION_ID_ATTRIBUTE
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
@@ -11,7 +13,7 @@ class ExchangeController(
     private val ads: Classifieds, private val finance: Financing, private val settlement: Settlement,
 ) {
     @GetMapping("/ads")
-    fun browse() = ads.browse()
+    fun browse(@RequestParam(required = false) neighborhoodId: List<UUID>?) = ads.browse(neighborhoodId.orEmpty())
 
     @GetMapping("/ads/contacted")
     fun contacted(@AuthenticationPrincipal user: UserPrincipal) = ads.contacted(user.id)
@@ -40,7 +42,14 @@ class ExchangeController(
         ads.change(user.id, id, input, false)
 
     @GetMapping("/credit/products/{id}")
-    fun quote(@AuthenticationPrincipal user: UserPrincipal, @PathVariable id: Long) = finance.quote(user.id, id)
+    fun quote(@AuthenticationPrincipal user: UserPrincipal, @PathVariable id: Long,
+        @RequestParam(defaultValue = "1") quantity: Int,
+        @RequestParam(defaultValue = "PICKUP") delivery: String,
+        @RequestParam(required = false) addressId: Long?,
+    ) = finance.quote(user.id, id, quantity, delivery, addressId)
+
+    @PostMapping("/credit/orders/{id}/payment")
+    fun resumeCredit(@AuthenticationPrincipal user: UserPrincipal, @PathVariable id: Long) = finance.resume(user.id, id)
 
     @PostMapping("/credit/orders")
     fun purchase(@AuthenticationPrincipal user: UserPrincipal, @RequestBody input: Purchase) = finance.purchase(user.id, input)
@@ -58,6 +67,16 @@ class ExchangeController(
     @PostMapping("/payouts/{id}")
     fun request(@AuthenticationPrincipal user: UserPrincipal, @PathVariable id: Long, @RequestBody input: Payout) =
         settlement.request(user.id, id, input)
+
+    @PostMapping("/payouts/{shop}/withdrawals/{id}/ownership")
+    fun verifyPayout(
+        @AuthenticationPrincipal user: UserPrincipal,
+        @PathVariable shop: Long,
+        @PathVariable id: Long,
+        @RequestBody input: VerifyPayoutOwnership,
+        request: HttpServletRequest,
+    ) = settlement.verifyOwnership(user.id, shop, id, request.getAttribute(SESSION_ID_ATTRIBUTE) as? UUID, input)
+
 }
 
 @RestController
@@ -65,6 +84,14 @@ class ExchangeController(
 class ExchangeAdminController(private val ads: Classifieds, private val finance: Financing) {
     @GetMapping("/ads")
     fun queue() = ads.queue()
+
+    @GetMapping("/ads/page")
+    fun moderationPage(
+        @RequestParam(defaultValue = "") query: String,
+        @RequestParam(required = false) state: String?,
+        @RequestParam(required = false) after: UUID?,
+        @RequestParam(defaultValue = "30") size: Int,
+    ) = ads.moderationPage(query, state, after, size)
 
     @GetMapping("/ads/{id}")
     fun detail(@AuthenticationPrincipal user: UserPrincipal, @PathVariable id: UUID) = ads.detail(user.id, id, true)

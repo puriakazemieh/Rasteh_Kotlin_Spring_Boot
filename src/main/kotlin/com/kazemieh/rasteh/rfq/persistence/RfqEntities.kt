@@ -43,6 +43,7 @@ class RfqQuoteEntity(
     @Column(name = "shop_location_id", nullable = false) var shopLocationId: UUID = UUID.randomUUID(),
     @Column(name = "responder_user_id", nullable = false) var responderUserId: Long = 0L,
     @Column(name = "price_minor_units", nullable = false) var priceMinorUnits: Long = 0L,
+    @Column(name = "shipping_minor_units", nullable = false) var shippingMinorUnits: Long = 0L,
     @Column(nullable = false, length = 3) var currency: String = "IRR",
     @Column(name = "availability_note", columnDefinition = "text") var availabilityNote: String? = null,
     @Column(name = "valid_until", nullable = false) var validUntil: OffsetDateTime = OffsetDateTime.now().plusHours(24),
