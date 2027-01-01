@@ -51,18 +51,14 @@ data class TransitionSafeDealRequest(
 class ChatSafetyController(
     private val service: ChatSafetyService,
     private val ownershipGuard: ShopOwnershipGuard,
+    private val chat: com.kazemieh.rasteh.interaction.application.ChatService,
 ) {
     @PostMapping("/chat/safety/scan")
     fun scanMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
         @RequestBody req: ScanChatMessageRequest,
     ): ChatSafetyScanResult =
-        service.scanAndRecordMessage(
-            conversationId = req.conversationId,
-            messageId = req.messageId,
-            senderUserId = principal.id,
-            body = req.body,
-        )
+        chat.previewSafety(principal.id, req.conversationId, req.body)
 
     @PostMapping("/chat/blocks")
     fun blockUser(

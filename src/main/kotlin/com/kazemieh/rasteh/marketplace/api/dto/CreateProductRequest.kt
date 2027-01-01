@@ -21,9 +21,10 @@ data class CreateProductRequest(
 
     val oldPrice: BigDecimal? = null,
     val discountPercent: Int? = null,
-    val condition: ProductCondition = ProductCondition.NEW,
+    val condition: ProductCondition? = null,
     val stock: Int = 0,
     val categoryName: String? = null,
     val emoji: String? = null,
+    val photo: String? = null,
     val imageUrl: String? = null,
 )

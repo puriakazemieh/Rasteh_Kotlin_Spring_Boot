@@ -55,6 +55,12 @@ class ShopProductEntity(
     @Column(nullable = false)
     var active: Boolean = true,
 
+    @Column(name = "publication_key")
+    var publicationKey: java.util.UUID? = null,
+
+    @Column(name = "archived_at")
+    var archivedAt: OffsetDateTime? = null,
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,

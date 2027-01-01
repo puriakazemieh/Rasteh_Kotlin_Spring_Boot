@@ -121,7 +121,8 @@ class TrustController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): List<ActivityItem> = trustService.getConsumerActivity(principal.id, page, size)
+        @RequestParam(required = false) kind: String?,
+    ): List<ActivityItem> = trustService.getConsumerActivity(principal.id, page, size, kind)
 }
 
 @RestController

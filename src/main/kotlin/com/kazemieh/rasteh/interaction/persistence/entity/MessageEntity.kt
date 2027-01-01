@@ -23,4 +23,10 @@ class MessageEntity(
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime? = null,
+
+    @Column(name = "has_photo", nullable = false)
+    var hasPhoto: Boolean = false,
+
+    @Column(name = "client_request_id")
+    var clientRequestId: java.util.UUID? = null,
 )

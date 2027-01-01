@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional
 class ShopProductService(
     private val productRepository: ShopProductRepository,
     private val shopRepository: ShopRepository,
+    private val jdbc: org.springframework.jdbc.core.JdbcTemplate,
     private val authorization: AuthorizationService,
 ) {
 
@@ -50,7 +51,19 @@ class ShopProductService(
         if (!product.active || shop == null || shop.status != ShopStatus.APPROVED) {
             throw ProductNotFoundException()
         }
-        return ProductMapper.toResponse(product)
+        val result = ProductMapper.toResponse(product)
+        if (!result.purchasable || result.price.signum() <= 0) return result
+        // Marketplace and catalog identifiers belong to separate namespaces.
+        val variant = jdbc.queryForList(
+            """select v.id from legacy_product_crosswalk x
+                join products p on p.id=x.catalog_product_id and p.is_active
+                join product_variants v on v.id=x.catalog_variant_id and v.product_id=p.id and v.is_active
+                join inventory i on i.variant_id=v.id and i.on_hand>i.reserved
+                where x.shop_product_id=? and x.status='APPROVED'
+                  and coalesce(v.discounted_price, v.price)=?""",
+            Long::class.javaObjectType, productId, result.price,
+        ).singleOrNull()
+        return result.copy(catalogVariantId = variant)
     }
 
     // ===== ونـدور (نویسنده) =====
@@ -59,7 +72,8 @@ class ShopProductService(
     @Transactional(readOnly = true)
     fun listVendorByShop(userId: Long, isAdmin: Boolean, shopId: Long): List<ProductResponse> {
         requireOwnership(shopRepository.findById(shopId).orElseThrow { ShopNotFoundException(shopId) }, userId, isAdmin)
-        return productRepository.findAllByShopIdOrderByIdDesc(shopId).map(ProductMapper::toResponse)
+        return productRepository.findAllByShopIdOrderByIdDesc(shopId)
+            .filter { it.archivedAt == null }.map(ProductMapper::toResponse)
     }
 
     @Transactional
@@ -73,7 +87,7 @@ class ShopProductService(
             price = req.price,
             oldPrice = req.oldPrice,
             discountPercent = req.discountPercent,
-            condition = req.condition,
+            condition = req.condition ?: com.kazemieh.rasteh.marketplace.domain.ProductCondition.NEW,
             stock = req.stock,
             categoryName = req.categoryName?.trim(),
             emoji = req.emoji?.trim(),

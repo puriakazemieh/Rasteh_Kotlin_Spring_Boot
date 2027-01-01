@@ -20,6 +20,8 @@ import java.math.BigDecimal
 
 @Service
 class MarketplaceOrderService(
+    private val published: com.kazemieh.rasteh.canonical.application.PublishedInventory,
+    private val credit: com.kazemieh.rasteh.exchange.CreditLifecycle,
     private val orderRepository: MarketplaceOrderRepository,
     private val shopRepository: ShopRepository,
     private val productRepository: ShopProductRepository,
@@ -38,7 +40,7 @@ class MarketplaceOrderService(
         val order = MarketplaceOrderEntity(shop = shop, customer = customer, status = OrderStatus.CONFIRMED, note = req.note?.trim())
         var total = BigDecimal.ZERO
 
-        for (line in req.items) {
+        for (line in req.items.sortedBy { it.productId }) {
             if (line.quantity <= 0) throw com.kazemieh.rasteh.shared.error.InvalidQuantityException(line.quantity)
             val product = productRepository.findByIdForUpdate(line.productId) ?: throw ProductNotPurchasableException(line.productId)
             // تک‌ونـدوری: هر کالا باید از همین فروشگاه باشد.
@@ -46,6 +48,7 @@ class MarketplaceOrderService(
             if (!product.active || product.price <= BigDecimal.ZERO) throw ProductNotPurchasableException(product.id)
             if (product.stock < line.quantity) throw MarketplaceInsufficientStockException(product.id)
 
+            published.change(product, -line.quantity)
             product.stock -= line.quantity
             val lineTotal = product.price.multiply(BigDecimal(line.quantity))
             total = total.add(lineTotal)
@@ -88,7 +91,7 @@ class MarketplaceOrderService(
     /** به‌روزرسانیِ وضعیت — فروشنده/ادمین هر وضعیتی؛ خریدار فقط لغو. */
     @Transactional
     fun updateStatus(userId: Long, isAdmin: Boolean, orderId: Long, statusRaw: String): OrderResponse {
-        val order = orderRepository.findById(orderId).orElseThrow { MarketplaceOrderNotFoundException(orderId) }
+        val order = orderRepository.lockOrder(orderId).orElseThrow { MarketplaceOrderNotFoundException(orderId) }
         // A suspended/non-active shop may not perform fulfilment mutations. Customer cancellation remains available.
         if (order.shop?.status != ShopStatus.APPROVED && order.customer?.id != userId) {
             throw MarketplaceOrderNotFoundException(orderId)
@@ -109,6 +112,15 @@ class MarketplaceOrderService(
             isAdmin || isVendor -> order.status = status
             isCustomer && status == OrderStatus.CANCELLED && order.status in setOf(OrderStatus.PENDING, OrderStatus.CONFIRMED) -> order.status = status
             else -> throw MarketplaceOrderNotFoundException(orderId)
+        }
+        if (status == OrderStatus.CANCELLED) {
+            credit.cancel(order)
+            order.items.sortedBy { it.product?.id }.forEach { line ->
+                val product = requireNotNull(productRepository.findByIdForUpdate(requireNotNull(line.product).id))
+                published.change(product, line.quantity)
+                product.stock += line.quantity
+            }
+            order.shop?.let { it.salesCount = (it.salesCount - order.items.sumOf { line -> line.quantity }).coerceAtLeast(0) }
         }
         return OrderMapper.toResponse(order)
     }

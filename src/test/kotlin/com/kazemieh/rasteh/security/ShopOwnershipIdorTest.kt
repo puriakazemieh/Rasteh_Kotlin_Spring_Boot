@@ -229,7 +229,7 @@ class ShopOwnershipIdorTest {
         verify(exactly = 0) { logisticsService.verifyPodAndDeliver(any(), any()) }
 
         // 3. ChatSafetyController
-        val safetyCtrl = ChatSafetyController(mockk<ChatSafetyService>(relaxed = true), guard)
+        val safetyCtrl = ChatSafetyController(mockk<ChatSafetyService>(relaxed = true), guard, mockk())
         assertThatThrownBy { safetyCtrl.updateContactPrivacy(vendorA, shopB.id, UpdateContactPrivacyRequest()) }
             .isInstanceOf(ShopAccessDeniedException::class.java)
 

@@ -6,7 +6,7 @@ import com.kazemieh.rasteh.identity.membership.persistence.entity.ShopMembership
 /** Single, explicit allow-list. A missing capability is deliberately denied. */
 enum class Capability {
     PLATFORM_ROLE_MANAGE, SHOP_MEMBERSHIP_MANAGE, SHOP_VIEW_INTERNAL, SHOP_CATALOG_WRITE,
-    SHOP_ORDER_OPERATE, SHOP_SUPPORT, SHOP_APPLICATION_REVIEW, AGENT_ASSIGN, AGENT_DRAFT_WRITE, AGENT_DRAFT_SUBMIT, AGENT_DRAFT_REVIEW
+    SHOP_ORDER_OPERATE, SHOP_SUPPORT, SHOP_PROFILE_EDIT, SHOP_APPLICATION_REVIEW, AGENT_ASSIGN, AGENT_DRAFT_WRITE, AGENT_DRAFT_SUBMIT, AGENT_DRAFT_REVIEW
 }
 
 object AuthorizationCatalog {
@@ -18,7 +18,7 @@ object AuthorizationCatalog {
         PlatformRole.USER to emptySet(),
     )
     val shop: Map<ShopMembershipRole, Set<Capability>> = mapOf(
-        ShopMembershipRole.OWNER to setOf(Capability.SHOP_MEMBERSHIP_MANAGE, Capability.SHOP_VIEW_INTERNAL, Capability.SHOP_CATALOG_WRITE, Capability.SHOP_ORDER_OPERATE, Capability.SHOP_SUPPORT),
+        ShopMembershipRole.OWNER to setOf(Capability.SHOP_MEMBERSHIP_MANAGE, Capability.SHOP_VIEW_INTERNAL, Capability.SHOP_CATALOG_WRITE, Capability.SHOP_ORDER_OPERATE, Capability.SHOP_SUPPORT, Capability.SHOP_PROFILE_EDIT),
         ShopMembershipRole.MANAGER to setOf(Capability.SHOP_MEMBERSHIP_MANAGE, Capability.SHOP_VIEW_INTERNAL, Capability.SHOP_CATALOG_WRITE, Capability.SHOP_ORDER_OPERATE, Capability.SHOP_SUPPORT),
         ShopMembershipRole.CATALOG_EDITOR to setOf(Capability.SHOP_VIEW_INTERNAL, Capability.SHOP_CATALOG_WRITE),
         ShopMembershipRole.ORDER_OPERATOR to setOf(Capability.SHOP_VIEW_INTERNAL, Capability.SHOP_ORDER_OPERATE),

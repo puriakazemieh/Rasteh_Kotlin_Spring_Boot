@@ -27,6 +27,12 @@ object ProductMapper {
             active = p.active,
             purchasable = purchasable,
             createdAt = p.createdAt,
+            shopLogo = shop?.logoUrl,
+            shopLocation = listOfNotNull(shop?.location?.name, shop?.floor).joinToString(" • ").ifBlank { null },
+            shopRating = shop?.takeIf { it.reviewsCount > 0 }?.rating?.toDouble(),
+            shopReviews = shop?.reviewsCount ?: 0,
+            hasChat = shop?.hasChat == true,
+            acceptsOffers = shop?.acceptsOffers == true,
         )
     }
 }

@@ -176,6 +176,7 @@ class SearchService(
                     rankingReasons = score.reasons,
                     sponsored = false,
                     canonicalPath = "/p/shops/${row.shopLocationId}",
+                    legacyShopId = row.legacyShopId,
                 )
             }
     }

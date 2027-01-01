@@ -23,6 +23,7 @@ object ConversationMapper {
         customerName = fullName(c.customer?.firstName, c.customer?.lastName),
         lastMessageAt = c.lastMessageAt,
         lastMessagePreview = c.lastMessagePreview,
+        lastProductId = c.lastProductId,
     )
 }
 
@@ -33,6 +34,8 @@ object MessageMapper {
         senderUserId = m.senderUserId,
         body = m.body,
         createdAt = m.createdAt,
+        hasPhoto = m.hasPhoto,
+        safetyWarning = com.kazemieh.rasteh.safety.domain.ChatSafetyScanner.scan(m.body).flagged,
     )
 }
 
@@ -53,13 +56,20 @@ object OfferMapper {
 }
 
 object BookmarkMapper {
-    fun toResponse(b: BookmarkEntity) = BookmarkResponse(
-        id = b.id,
-        shopId = b.shop?.id,
-        shopName = b.shop?.name,
-        shopEmoji = b.shop?.emoji,
-        productId = b.product?.id,
-        productName = b.product?.name,
-        createdAt = b.createdAt,
-    )
+    fun toResponse(b: BookmarkEntity): BookmarkResponse {
+        val approved = com.kazemieh.rasteh.marketplace.domain.ShopStatus.APPROVED
+        val product = b.product?.takeIf { it.active && it.shop?.status == approved }
+        val shop = b.shop?.takeIf { it.status == approved }
+        return BookmarkResponse(
+            id = b.id,
+            shopId = b.shop?.id,
+            shopName = shop?.name,
+            shopEmoji = shop?.emoji,
+            productId = b.product?.id,
+            productName = product?.name,
+            createdAt = b.createdAt,
+            imageUrl = product?.imageUrl ?: shop?.logoUrl,
+            productPrice = product?.price,
+        )
+    }
 }

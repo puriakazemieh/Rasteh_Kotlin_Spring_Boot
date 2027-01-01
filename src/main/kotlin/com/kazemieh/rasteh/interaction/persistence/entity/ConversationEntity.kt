@@ -33,4 +33,7 @@ class ConversationEntity(
 
     @Column(name = "last_message_preview", length = 200)
     var lastMessagePreview: String? = null,
+
+    @Column(name = "last_product_id")
+    var lastProductId: Long? = null,
 )

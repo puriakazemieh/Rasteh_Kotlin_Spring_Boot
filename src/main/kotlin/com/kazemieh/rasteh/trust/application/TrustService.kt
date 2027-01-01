@@ -36,6 +36,16 @@ data class ReservationCreatedResult(
     val visitCode: String?,
 )
 
+data class FollowedShop(
+    val id: UUID,
+    val shopLocationId: UUID,
+    val notifyPriceDrop: Boolean,
+    val notifyRestock: Boolean,
+    val shopName: String?,
+    val userId: Long,
+    val createdAt: OffsetDateTime?,
+)
+
 data class ActivityItem(
     val id: String,
     val kind: String,
@@ -43,6 +53,9 @@ data class ActivityItem(
     val title: String,
     val shopLocationId: String?,
     val createdAt: OffsetDateTime?,
+    val reviewText: String? = null,
+    val merchantReply: String? = null,
+    val shopName: String? = null,
 )
 
 @Service
@@ -100,7 +113,14 @@ class TrustService(
             ?.let(shopFollowRepository::delete)
     }
 
-    fun listFollows(userId: Long): List<ShopFollowEntity> = shopFollowRepository.findAllByUserIdOrderByCreatedAtDesc(userId)
+    @Transactional(readOnly = true)
+    fun listFollows(userId: Long): List<FollowedShop> {
+        val follows = shopFollowRepository.findAllByUserIdOrderByCreatedAtDesc(userId)
+        val names = shopLocationRepository.findAllById(follows.map { it.shopLocationId }).associate { it.id to it.name }
+        return follows.map {
+            FollowedShop(it.id, it.shopLocationId, it.notifyPriceDrop, it.notifyRestock, names[it.shopLocationId], it.userId, it.createdAt)
+        }
+    }
 
     @Transactional
     fun createReservation(
@@ -297,23 +317,32 @@ class TrustService(
         emitEvent(safeType, userId, shopLocationId, null)
     }
 
-    fun getConsumerActivity(userId: Long, page: Int = 0, size: Int = 20): List<ActivityItem> {
+    @Transactional(readOnly = true)
+    fun getConsumerActivity(userId: Long, page: Int = 0, size: Int = 20, kind: String? = null): List<ActivityItem> {
         val safePage = page.coerceAtLeast(0)
         val safeSize = size.coerceIn(1, 50)
         val items = buildList {
-            reservationRepository.findAllByUserIdOrderByCreatedAtDesc(userId).forEach {
+            if (kind == null || kind == "RESERVATION") reservationRepository.findAllByUserIdOrderByCreatedAtDesc(userId).forEach {
                 add(ActivityItem("reservation:${it.id}", "RESERVATION", it.status.name, "رزرو / استعلام (${it.quantity} عدد)", it.shopLocationId.toString(), it.createdAt))
             }
-            reviewRepository.findAllByUserIdOrderByCreatedAtDesc(userId).forEach {
-                add(ActivityItem("review:${it.id}", "REVIEW", it.reviewType.name, "نظر (${it.rating}/5)", it.shopLocationId.toString(), it.createdAt))
+            if (kind == null || kind == "REVIEW") {
+                val reviews = reviewRepository.findAllByUserIdOrderByCreatedAtDesc(userId)
+                reviews.forEach {
+                    add(ActivityItem("review:${it.id}", "REVIEW", it.reviewType.name, "نظر (${it.rating}/5)",
+                        it.shopLocationId.toString(), it.createdAt, it.comment, it.merchantReply))
+                }
             }
-            reportRepository.findAllByReporterUserIdOrderByCreatedAtDesc(userId).forEach {
+            if (kind == null || kind == "REPORT") reportRepository.findAllByReporterUserIdOrderByCreatedAtDesc(userId).forEach {
                 add(ActivityItem("report:${it.id}", "REPORT", it.status.name, "گزارش (${it.reason.name})", null, it.createdAt))
             }
         }.sortedByDescending { it.createdAt }
-        val from = (safePage * safeSize).coerceAtMost(items.size)
+        val from = (safePage.toLong() * safeSize).coerceAtMost(items.size.toLong()).toInt()
         val to = (from + safeSize).coerceAtMost(items.size)
-        return items.subList(from, to)
+        val pageItems = items.subList(from, to)
+        val reviewShopIds = pageItems.filter { it.kind == "REVIEW" }.mapNotNull { it.shopLocationId?.let(UUID::fromString) }
+        if (reviewShopIds.isEmpty()) return pageItems
+        val names = shopLocationRepository.findAllById(reviewShopIds).associate { it.id.toString() to it.name }
+        return pageItems.map { if (it.kind == "REVIEW") it.copy(shopName = names[it.shopLocationId]) else it }
     }
 
     private fun resolveShopOwnerId(shopLocationId: UUID): Long? {

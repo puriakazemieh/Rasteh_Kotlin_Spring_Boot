@@ -17,6 +17,8 @@ import java.util.Optional
 class MarketplaceOrderStatusSecurityTest {
     private val orders = mockk<MarketplaceOrderRepository>()
     private val service = MarketplaceOrderService(
+        mockk(relaxed = true),
+        mockk(relaxed = true),
         orders,
         mockk<ShopRepository>(relaxed = true),
         mockk<ShopProductRepository>(relaxed = true),
@@ -25,7 +27,7 @@ class MarketplaceOrderStatusSecurityTest {
 
     @Test
     fun `rejects transition from completed order`() {
-        every { orders.findById(9L) } returns Optional.of(
+        every { orders.lockOrder(9L) } returns Optional.of(
             MarketplaceOrderEntity(
                 id = 9L,
                 shop = ShopEntity(id = 1L, status = ShopStatus.APPROVED),

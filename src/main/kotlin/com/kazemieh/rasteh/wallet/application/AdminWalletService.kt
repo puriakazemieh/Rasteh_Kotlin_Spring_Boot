@@ -13,7 +13,8 @@ class AdminWalletService(
     private val walletService: WalletService,
     private val withdrawalRepository: WithdrawalRequestRepository,
     private val userRepository: UserRepository,
-    private val walletRepository: com.kazemieh.rasteh.wallet.persistence.WalletRepository
+    private val walletRepository: com.kazemieh.rasteh.wallet.persistence.WalletRepository,
+    private val jdbc: org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate,
 ) {
 
     @Transactional(readOnly = true)
@@ -57,6 +58,13 @@ class AdminWalletService(
             withdrawalRepository.findAll()
         }
         
+        if (requests.isEmpty()) return emptyList()
+        val orderIds = jdbc.query(
+            """select withdrawal_id, order_id from financed_orders
+                where withdrawal_id in (:ids) order by order_id""",
+            mapOf("ids" to requests.map { it.id }),
+        ) { row, _ -> row.getLong("withdrawal_id") to row.getLong("order_id") }
+            .groupBy({ it.first }, { it.second })
         return requests.map {
             WithdrawalRequestResponse(
                 id = it.id,
@@ -67,17 +75,22 @@ class AdminWalletService(
                 iban = it.iban,
                 status = it.status,
                 adminNote = it.adminNote,
-                createdAt = it.createdAt
+                createdAt = it.createdAt,
+                settlementOrderIds = orderIds[it.id].orEmpty()
             )
         }
     }
 
     @Transactional
     fun processWithdrawal(id: Long, req: AdminProcessWithdrawalRequest) {
-        val withdrawal = withdrawalRepository.findById(id).orElseThrow { RuntimeException("Withdrawal request not found") }
+        require(req.status != WithdrawalStatus.PENDING) { "Status must move forward" }
+        val withdrawal = withdrawalRepository.findById(id).orElseThrow {
+            org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND)
+        }
         
+        if (withdrawal.status == req.status && withdrawal.adminNote == req.adminNote) return
         if (withdrawal.status == WithdrawalStatus.PAID || withdrawal.status == WithdrawalStatus.REJECTED) {
-            throw RuntimeException("Withdrawal request already processed")
+            throw com.kazemieh.rasteh.shared.error.ConflictException("Withdrawal already finalized", "WITHDRAWAL_FINALIZED")
         }
 
         if (req.status == WithdrawalStatus.REJECTED) {

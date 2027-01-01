@@ -73,6 +73,7 @@ data class SearchResultItem(
     val rankingReasons: List<SearchRankingReason>,
     val sponsored: Boolean = false,
     val canonicalPath: String,
+    val legacyShopId: Long? = null,
 )
 
 data class SearchResponse(

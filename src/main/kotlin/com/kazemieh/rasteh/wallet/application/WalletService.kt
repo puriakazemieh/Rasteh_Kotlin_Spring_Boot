@@ -141,7 +141,7 @@ class WalletService(
         wallet.balance += amount
         
         if (wallet.balance < BigDecimal.ZERO) {
-            throw RuntimeException("Insufficient wallet balance for this operation")
+            throw InsufficientBalanceException()
         }
 
         return transactionRepository.save(

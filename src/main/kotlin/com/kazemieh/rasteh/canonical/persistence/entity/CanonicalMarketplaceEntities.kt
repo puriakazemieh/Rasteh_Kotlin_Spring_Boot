@@ -108,6 +108,7 @@ class CatalogEventEntity(
     @Id var id: UUID = UUID.randomUUID(),
     @Column(name = "event_type") var eventType: String = "",
     @Column(name = "offer_id") var offerId: UUID? = null,
+    @org.hibernate.annotations.ColumnTransformer(write = "cast(? as jsonb)")
     @Column(name = "payload_json", columnDefinition = "jsonb") var payloadJson: String = "{}",
     @CreationTimestamp @Column(name = "created_at", updatable = false) var createdAt: OffsetDateTime? = null,
 )

@@ -42,7 +42,8 @@ data class WithdrawalRequestResponse(
     val iban: String,
     val status: WithdrawalStatus,
     val adminNote: String?,
-    val createdAt: OffsetDateTime?
+    val createdAt: OffsetDateTime?,
+    val settlementOrderIds: List<Long> = emptyList(),
 )
 
 data class AdminAdjustBalanceRequest(

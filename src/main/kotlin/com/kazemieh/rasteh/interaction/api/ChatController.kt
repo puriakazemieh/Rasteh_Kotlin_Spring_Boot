@@ -21,7 +21,7 @@ class ChatController(
     fun start(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody req: StartConversationRequest,
-    ) = chatService.startOrGet(principal.id, req.shopId)
+    ) = chatService.startOrGet(principal.id, req.shopId, req.productId)
 
     /** گفت‌وگوهای من (خریدار + فروشنده) — صفحه‌بندی‌شده. */
     @GetMapping("/conversations")
@@ -31,18 +31,32 @@ class ChatController(
         @RequestParam(defaultValue = "20") size: Int,
     ) = chatService.listMine(principal.id, page, size)
 
+    @GetMapping("/conversations/{id}")
+    fun thread(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable id: Long) =
+        chatService.thread(principal.id, id)
+
     @GetMapping("/conversations/{id}/messages")
     fun messages(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable id: Long,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "50") size: Int,
-    ) = chatService.listMessages(principal.id, principal.isAdmin(), id, page, size)
+        @RequestParam(defaultValue = "false") latest: Boolean,
+    ) = chatService.listMessages(principal.id, principal.isAdmin(), id, page, size, latest)
 
     @PostMapping("/conversations/{id}/messages")
     fun send(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable id: Long,
         @Valid @RequestBody req: SendMessageRequest,
-    ) = chatService.sendMessage(principal.id, principal.isAdmin(), id, req.body)
+    ) = chatService.sendMessage(principal.id, principal.isAdmin(), id, req.body, req.photo, req.requestId)
+
+    @GetMapping("/conversations/{id}/messages/{messageId}/photo")
+    fun photo(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable id: Long,
+        @PathVariable messageId: Long,
+    ) = org.springframework.http.ResponseEntity.ok()
+        .cacheControl(org.springframework.http.CacheControl.noStore())
+        .body(chatService.photo(principal.id, id, messageId))
 }

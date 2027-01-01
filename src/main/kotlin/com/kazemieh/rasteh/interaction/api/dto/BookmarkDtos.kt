@@ -15,4 +15,6 @@ data class BookmarkResponse(
     val productId: Long?,
     val productName: String?,
     val createdAt: OffsetDateTime?,
+    val imageUrl: String? = null,
+    val productPrice: java.math.BigDecimal? = null,
 )

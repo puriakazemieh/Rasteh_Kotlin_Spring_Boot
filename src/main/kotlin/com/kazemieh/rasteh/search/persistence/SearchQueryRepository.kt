@@ -33,6 +33,7 @@ data class ShopSearchRow(
     val normalizedName: String,
     val lat: Double?,
     val lng: Double?,
+    val legacyShopId: Long? = null,
 )
 
 /**
@@ -130,7 +131,7 @@ class SearchQueryRepository(
 
     fun findShopCandidates(request: SearchRequest, expandedQuery: String, limit: Int = 200): List<ShopSearchRow> {
         val params = MapSqlParameterSource()
-        val where = mutableListOf("1 = 1")
+        val where = mutableListOf("(legacy.id is null or legacy.status = 'APPROVED')")
 
         val tokens = PersianTextNormalizer.tokenize(expandedQuery)
         if (tokens.isNotEmpty()) {
@@ -155,11 +156,13 @@ class SearchQueryRepository(
         val sql = """
             SELECT
                 s.id AS shop_location_id,
+                legacy.id AS legacy_shop_id,
                 s.name AS name,
                 COALESCE(s.normalized_name, lower(s.name)) AS normalized_name,
                 s.lat AS lat,
                 s.lng AS lng
             FROM shop_locations_v1 s
+            LEFT JOIN shops legacy ON legacy.id = s.external_shop_id
             WHERE ${where.joinToString(" AND ")}
             ORDER BY s.created_at DESC
             LIMIT :limit
@@ -170,6 +173,7 @@ class SearchQueryRepository(
                 shopLocationId = UUID.fromString(rs.getString("shop_location_id")),
                 name = rs.getString("name"),
                 normalizedName = rs.getString("normalized_name"),
+                legacyShopId = rs.getObject("legacy_shop_id")?.let { (it as Number).toLong() },
                 lat = rs.getObject("lat")?.let { (it as Number).toDouble() },
                 lng = rs.getObject("lng")?.let { (it as Number).toDouble() },
             )
